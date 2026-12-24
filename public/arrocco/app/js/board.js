@@ -94,12 +94,15 @@ export class Board {
     const p = this.c.get(sq); if (!p || p.color !== this.c.turn()) return [];
     return [...new Set(this.c.moves({ square: sq, verbose: true }).map(m => m.to))];
   }
+  /** Re scelto e poi torre toccata: è un arrocco, se è legale. */
+  torre(k, t) { const a = this.c.get(k), b = this.c.get(t); return !this.o.dests && this.myTurn() && a?.type === 'k' && b?.type === 'r' && a.color === b.color && this.c.moves({ square: k, verbose: true }).some(m => m.san.startsWith('O') && m.to[0] === (t[0] > k[0] ? 'g' : 'c')); }
   mine(sq) { const p = this.c.get(sq); return p && (this.color === 'both' ? p.color === this.c.turn() : p.color === this.color); }
   myTurn() { return this.color === 'both' || this.color === this.c.turn(); }
   down(e) {
     if (e.button > 0 || this.promo) return; const sq = this.at(e); if (!sq) return;
     this.o.onTap?.(sq); if (!this.color) return;
     if (this.pre) { this.pre = null; this.paint(); }
+    if (this.sel && this.torre(this.sel, sq)) { const f = this.sel; this.sel = null; this.paint(); return this.attempt(f, sq); }
     if (this.sel && this.sel !== sq && !(this.mine(sq) && !this.dests(this.sel).includes(sq))) { const f = this.sel; this.sel = null; this.paint(); return this.attempt(f, sq); }
     if (!this.mine(sq)) { this.sel = null; return this.paint(); }
     e.preventDefault(); this.was = this.sel === sq; this.sel = sq; this.paint();

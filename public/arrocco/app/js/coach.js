@@ -1,5 +1,5 @@
 // L'allenatore: classifica le mosse e le spiega in italiano.
-import { material, load, tryMove, san, winPct, toCp, terminal, see, hanging, VAL, ART, IL, NOME, other, uciOf, epd, openings, phase, clamp } from './util.js';
+import { nomeOp, material, load, tryMove, san, winPct, toCp, terminal, see, hanging, VAL, ART, IL, NOME, other, uciOf, epd, openings, phase, clamp } from './util.js';
 import { search } from './engine.js';
 
 export const CLS = {
@@ -90,7 +90,7 @@ export function piani(fen, col) {
 /** Il racconto della partita: poche frasi, dal punto di vista di chi gioca. */
 export function racconto(g, rev) {
   const c = load(g.start), me = g.color, first = c.turn(), sg = me === 'w' ? 1 : -1, N = rev.mv.length, w = e => me === 'w' ? winPct(e) : 100 - winPct(e), mia = i => ((i % 2 === 0) === (first === 'w') ? 'w' : 'b') === me, num = i => Math.floor(i / 2) + load(g.start).moveNumber(), out = [], fens = [c.fen()]; for (const m of g.moves) { c.move(m); fens.push(c.fen()); }
-  const teoria = rev.mv.filter(x => x.k === 'teoria').length, avv = g.bot?.name || "l'avversario"; if (rev.op) out.push(`${vario(g.id, ['Apertura:', "L'apertura è", 'Si è giocata'])} ${rev.op.name}${teoria >= 4 ? `, seguendo la teoria fino alla mossa ${num(teoria - 1)}` : ''}.`);
+  const teoria = rev.mv.filter(x => x.k === 'teoria').length, avv = g.bot?.name || "l'avversario"; if (rev.op) out.push(`${vario(g.id, ['Apertura:', "L'apertura è", 'Si è giocata'])} ${nomeOp(rev.op.name)}${teoria >= 4 ? `, seguendo la teoria fino alla mossa ${num(teoria - 1)}` : ''}.`);
   let svolta = null; for (let i = 0; i < N; i++) { const x = rev.mv[i]; if (x.l >= 12 && (!svolta || x.l > svolta.x.l)) svolta = { i, x }; }
   const eq = rev.mv.findIndex(x => Math.abs(w(x.e) - 50) > 18); if (eq > 9) out.push(`Fino alla mossa ${num(eq)} era equilibrata.`);
   if (svolta) { const { i, x } = svolta, m = san(g.moves[i]), pr = i ? rev.mv[i - 1].e : rev.e0; if (mia(i)) { const k = categoria(fens[i], uciOf(load(fens[i]).move(g.moves[i])), x, pr, x.e); out.push(`Il momento decisivo è ${num(i)}${i % 2 ? '…' : '.'}${m}: ${{ pezzi: 'hai lasciato materiale in presa', doppi: 'hai permesso un doppio attacco', mattoSi: 'hai permesso un matto forzato', mattoNo: "avevi il matto e non l'hai visto", occasioni: 'potevi vincere materiale', apertura: "l'apertura ti è sfuggita di mano", finale: 'il finale ha cambiato padrone', piano: 'hai scelto il piano sbagliato' }[k?.c] || 'la posizione è cambiata'} (da ${fmtE(pr, sg)} a ${fmtE(x.e, sg)}).`); } else out.push(`Il momento decisivo è ${num(i)}${i % 2 ? '…' : '.'}${m} di ${avv}${i + 1 < N && ['errore', 'grave', 'persa'].includes(rev.mv[i + 1].k) ? ': ti ha dato una grande occasione, ma non l\'hai sfruttata' : ', e ne hai approfittato'}.`); }
@@ -113,7 +113,7 @@ export function explain(x) {
   const f2 = c.fen(), mine = motifs(x.fen, x.uci), nome = san(m.san); let t = '';
   if (c.isCheckmate()) return 'Scacco matto. Partita finita!';
   if (c.isStalemate()) return toCp(x.e0) * sg > 300 ? 'Stallo: il re non è sotto scacco ma non ha mosse. La vittoria diventa patta!' : 'Stallo: la partita finisce patta.';
-  if (x.cls === 'teoria') return `${nome} è una mossa di teoria${x.opening ? `: ${x.opening}` : ''}.`;
+  if (x.cls === 'teoria') return `${nome} è una mossa di teoria${x.opening ? `: ${nomeOp(x.opening)}` : ''}.`;
   if (x.cls === 'obbligata') return `${nome} era l'unica mossa legale.`;
   if (BAD.includes(x.cls)) {
     const m0 = x.e0.mate != null && x.e0.mate * sg > 0 ? Math.abs(x.e0.mate) : 0, m1 = x.e1.mate != null && x.e1.mate * sg < 0 ? Math.abs(x.e1.mate) : 0;

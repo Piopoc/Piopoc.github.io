@@ -1,3 +1,4 @@
+import { S } from './state.js';
 // Navigazione tramite l'ancora della pagina: #vista oppure #vista--parametro
 let R = {}, off, cur; const stack = [];
 export const routes = r => { R = r; };
@@ -12,6 +13,6 @@ export function render() {
 }
 export const current = () => cur;
 /** Torna alla vista precedente, o a quella superiore se non c'è. */
-export const back = () => { const t = stack.at(-2), r = R[here()[0]]; if (t && !(['partita', 'stanza', 'amico'].includes(t) && r.up === 'casa')) location.hash = t; else { stack.length = 0; go(r.up || 'casa'); } };
+export const back = () => { const t = stack.at(-2), r = R[here()[0]]; if (t && !(t === 'partita' && !S.cur) && !(['partita', 'stanza', 'amico'].includes(t) && r.up === 'casa')) location.hash = t; else { stack.length = 0; go(r.up || 'casa'); } };
 export const swap = h => { history.replaceState(null, '', '#' + h); stack[Math.max(0, stack.length - 1)] = h; };
 addEventListener('hashchange', render);

@@ -69,13 +69,15 @@ export function allenamentoView(root) {
     good() { say('ok', pick(['Giusto, continua.', 'Bene. E adesso?'])); }, bad(x, first) { if (first) segna(false); say('ko', `<b>${san(x.san)}</b> non è la mossa giusta. Riprova.`); },
     solved(ok) { segna(ok); tools(true); say(ok ? 'ok' : '', ok ? pick(['Risolto!', 'Perfetto.', 'Colpo trovato!']) : sv.shown ? 'Ecco la soluzione: guardala bene, tornerà.' : 'Trovata, anche se non al primo colpo.', it.k === 'p' ? `<div class="chips sm">${p.themes.filter(t => TH[t] && !['middlegame', 'endgame', 'opening'].includes(t)).slice(0, 3).map(t => `<span>${TH[t]}</span>`).join('')}</div>` : ''); },
   });
-  async function next() {
-    if (P.i >= P.it.length) { save('base'); sound('vittoria'); return riepilogo(root, P); } segnato = false; it = P.it[P.i]; $('#ds', root).innerHTML = P.it.map((_, k) => `<i class="${k < P.i ? 'd' : k === P.i ? 'c' : ''}"></i>`).join(''); say('', 'Preparo la posizione…');
-    if (it.k === 'e') { const e = S.errs.find(x => x.id === it.id); if (!e) { P.it.splice(P.i, 1); return next(); } p = { ...e, own: true, moves: [e.sol] }; }
+  let carico = false;
+  async function next() { if (carico) return; carico = true; try { return await prossimo(); } finally { carico = false; } }
+  async function prossimo() {
+    $('#tl', root).innerHTML = ''; sv.done = true; bd.color = null; if (P.i >= P.it.length) { save('base'); sound('vittoria'); return riepilogo(root, P); } segnato = false; it = P.it[P.i]; $('#ds', root).innerHTML = P.it.map((_, k) => `<i class="${k < P.i ? 'd' : k === P.i ? 'c' : ''}"></i>`).join(''); say('', 'Preparo la posizione…');
+    if (it.k === 'e') { const e = S.errs.find(x => x.id === it.id); if (!e) { P.it.splice(P.i, 1); return prossimo(); } p = { ...e, own: true, moves: [e.sol] }; }
     else try { p = await nextPuzzle({ rating: S.puz.rating - 60 + Math.random() * 120, theme: it.t }) || await nextPuzzle({ rating: S.puz.rating }); } catch { if (!dead) say('ko', 'Non riesco a caricare gli esercizi. Controlla la connessione.', '<button class="btn sm pri" data-t="next">Riprova</button>'); return; }
     if (!dead) sv.load(p);
   }
-  root.onclick = e => { const t = e.target.closest('[data-t]')?.dataset.t; if (t === 'next') next(); if (t === 'hint') { const x = sv.hint(); if (x) say('', x); } if (t === 'sol') { segna(false); sv.solution(); } if (t === 'skip') { segna(false); next(); } }; next();
+  root.onclick = e => { const t = e.target.closest('[data-t]')?.dataset.t; if (!t || carico) return; if (t === 'next') next(); if (t === 'hint') { const x = sv.hint(); if (x) say('', x); } if (t === 'sol' && !sv.done) { segna(false); sv.solution(); } if (t === 'skip') { segna(false); next(); } }; next();
   return () => { dead = true; sv.tk = null; save('base'); };
 }
 function riepilogo(root, P) {

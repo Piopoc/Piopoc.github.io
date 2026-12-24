@@ -50,7 +50,7 @@ export class Solver {
   }
   finish() { this.done = true; this.bd.color = null; this.on.solved?.(!this.failed && !this.hints); }
   hint() { if (this.done || this.busy) return null; const u = this.p.moves[this.i], n = ++this.hints; if (n === 1) { this.bd.mark([[u.slice(0, 2), 'h']]); const m = motifs(this.c.fen(), u); return m.length ? `Muovi il pezzo evidenziato: ${m[0]}.` : 'Muovi il pezzo evidenziato.'; } this.bd.arrows([[u, 'g']]); return `La mossa è ${firstSan(this.c.fen(), [u])}.`; }
-  async solution() { const tk = this.tk; this.shown = true; this.failed = true; this.busy = true; this.done = true; this.bd.color = null; this.bd.arrows([]); this.bd.mark([]); this.bd.badge = null; this.bd.set(this.c.fen()); while (this.i < this.p.moves.length) { await sleep(650); if (this.tk !== tk) return; this.auto(); } this.on.solved?.(false); }
+  async solution() { if (this.done || !this.p) return; const tk = this.tk = {}; this.shown = true; this.failed = true; this.busy = true; this.done = true; this.bd.color = null; this.bd.arrows([]); this.bd.mark([]); this.bd.badge = null; this.bd.set(this.c.fen()); while (this.i < this.p.moves.length) { await sleep(650); if (this.tk !== tk) return; this.auto(); } this.on.solved?.(false); }
 }
 const mvo = u => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
 export function rate(p, ok) {
@@ -85,13 +85,17 @@ export function puzzleView(root, mode) {
     good() { say('ok', pick(['Giusto, continua.', 'Bene. E adesso?', 'Esatto, non fermarti.'])); }, bad(x, first) { const d = first ? score(false) : null; say('ko', `<b>${san(x.san)}</b> non è la mossa giusta. Riprova.${d ? ` <em>${d}</em>` : ''}`); },
     solved(ok) { const d = score(ok); tools(true); const T = p.themes?.filter(t => TH[t] && !['middlegame', 'endgame', 'opening'].includes(t)).slice(0, 4) || []; say(sv.failed || sv.hints ? '' : 'ok', `${sv.shown ? 'Ecco la soluzione.' : sv.failed ? 'Trovata, anche se non al primo colpo.' : sv.hints ? 'Risolto con un aiuto.' : pick(['Risolto!', 'Perfetto.', 'Colpo trovato!'])}${d ? ` <em class="up">${d > 0 ? '+' : ''}${d}</em>` : ''}${S.puz.streak > 2 && rated ? ` ${S.puz.streak} di fila.` : ''}`, `${T.length ? `<div class="chips sm">${T.map(t => `<span>${TH[t]}</span>`).join('')}</div>` : ''}${p.rating ? `<p class="note">Difficoltà ${p.rating}</p>` : ''}`); },
   });
+  let carico = false;
   async function next() {
-    scored = false; say('', 'Carico il problema…'); try {
-      if (own) { if (!ownQ.length) { say('ok', 'Per oggi hai ripassato tutto. Gli errori tornano nei prossimi giorni, finché non li sai a memoria.'); $('#tl', root).innerHTML = ''; return; } if (qi >= ownQ.length) { ownQ = []; return next(); } const e = ownQ[qi++]; p = { ...e, own: true, moves: [e.sol] }; }
+    if (carico) return; carico = true; try { await prossimo(); } finally { carico = false; }
+  }
+  async function prossimo() {
+    scored = false; $('#tl', root).innerHTML = ''; sv.done = true; bd.color = null; say('', 'Carico il problema…'); try {
+      if (own) { if (!ownQ.length) { say('ok', 'Per oggi hai ripassato tutto. Gli errori tornano nei prossimi giorni, finché non li sai a memoria.'); $('#tl', root).innerHTML = ''; return; } if (qi >= ownQ.length) { ownQ = []; return prossimo(); } const e = ownQ[qi++]; p = { ...e, own: true, moves: [e.sol] }; }
       else if (day) p = await dailyPuzzle(day); else p = await nextPuzzle({ rating: S.puz.rating + (rated ? Math.random() * 160 - 80 : 0), theme });
     } catch { if (!dead) say('ko', 'Non riesco a caricare i problemi. Controlla la connessione.', `<button class="btn sm pri" data-t="next">Riprova</button>`); return; } if (!dead) sv.load(p);
   }
-  root.onclick = e => { const t = e.target.closest('[data-t]')?.dataset.t; if (!t) return; if (t === 'hint') { const x = sv.hint(); if (x) say('', x); } if (t === 'sol') { score(false); sv.solution(); } if (t === 'again') { scored = true; sv.load(p); } if (t === 'next') { if (day && p) return go('calendario'); next(); } if (t === 'ana') { const c = load(p.fen), mv = []; for (const u of p.own ? p.pv.split(' ') : p.moves) { const m = tryMove(c, u); if (!m) break; mv.push(m.san); } setFree({ start: p.fen, moves: mv, quick: 1 }); go('analisi', 'libera'); } };
+  root.onclick = e => { const t = e.target.closest('[data-t]')?.dataset.t; if (!t || carico && t !== 'next') return; if (t === 'hint') { const x = sv.hint(); if (x) say('', x); } if (t === 'sol') { score(false); sv.solution(); } if (t === 'again') { scored = true; sv.load(p); } if (t === 'next') { if (day && p) return go('calendario'); next(); } if (t === 'ana') { const c = load(p.fen), mv = []; for (const u of p.own ? p.pv.split(' ') : p.moves) { const m = tryMove(c, u); if (!m) break; mv.push(m.san); } setFree({ start: p.fen, moves: mv, quick: 1 }); go('analisi', 'libera'); } };
   next(); return () => { dead = true; sv.tk = null; save('base'); };
 }
 export function rushView(root, kind) {

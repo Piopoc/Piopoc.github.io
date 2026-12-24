@@ -8,7 +8,7 @@ import { classify, explain, CLS, motifs, firstSan, piani } from './coach.js';
 import { leggi, zitto } from './voce.js';
 import { ic, dialog, seg, onSeg, evalBar, captured, pbar, myAv, myName, strip, keepSeen, toast } from './ui.js';
 import { sound } from './sound.js';
-import { go } from './router.js';
+import { go, swap, render } from './router.js';
 
 export const TC = [['no', 'Senza tempo'], ['60+0', '1 min'], ['60+1', '1 | 1'], ['180+0', '3 min'], ['180+2', '3 | 2'], ['300+0', '5 min'], ['600+0', '10 min'], ['900+10', '15 | 10'], ['1800+0', '30 min']];
 const VAR = [['classica', 'Classica', 'Le regole di sempre'], ['960', 'Schieramento casuale', 'Pezzi mischiati in prima traversa, senza arrocco'], ['cieca', 'Alla cieca', 'I pezzi sono invisibili: segui le mosse'], ['vd', 'Vantaggio di donna', 'La CPU parte senza donna'], ['vt', 'Vantaggio di torre', 'La CPU parte senza una torre'], ['vc', 'Vantaggio di cavallo', 'La CPU parte senza un cavallo'], ['apertura', "Da un'apertura", 'Scegli la posizione di partenza']];
@@ -25,13 +25,14 @@ export function setupView(root) {
   };
   $('#opz', root).innerHTML = `<div class="optgrid"><div><h3>Colore</h3>${seg('col', [['w', 'Bianco'], ['r', 'A caso'], ['b', 'Nero']], o.col)}</div>
    <div><h3>Aiuti</h3>${seg('mode', MODE.map(m => [m[0], m[1]]), o.mode)}<p class="note" id="mn"></p></div></div>
-   <div class="row2"><label>Tempo<select id="tc">${TC.map(t => `<option value="${t[0]}" ${t[0] === o.tc ? 'selected' : ''}>${t[1]}</option>`).join('')}</select></label><label>Modalità<select id="var">${VAR.map(t => `<option value="${t[0]}" ${t[0] === o.variant ? 'selected' : ''}>${t[1]}</option>`).join('')}</select></label></div>
-   <p class="note" id="vn"></p><label id="opl" hidden>Apertura<select id="ops">${OPN.map((t, i) => `<option value="${i}" ${i == o.op ? 'selected' : ''}>${t[0]}</option>`).join('')}</select></label>`;
-  $('#lista', root).innerHTML = GRP.map((g, i) => `<h2>${g}</h2><div class="bots">${BOTS.filter(b => b.grp === i).map(card).join('')}${i === 3 ? card({ ...MOTORE, elo: 'da 250 a 3190' }) : ''}</div>`).join('');
+   <details class="piu" ${o.tc !== 'no' || o.variant !== 'classica' ? 'open' : ''}><summary><b>Tempo e modalità</b><span id="pv"></span>${ic('avanti')}</summary><div class="row2"><label>Tempo<select id="tc">${TC.map(t => `<option value="${t[0]}" ${t[0] === o.tc ? 'selected' : ''}>${t[1]}</option>`).join('')}</select></label><label>Modalità<select id="var">${VAR.map(t => `<option value="${t[0]}" ${t[0] === o.variant ? 'selected' : ''}>${t[1]}</option>`).join('')}</select></label></div>
+   <p class="note" id="vn"></p><label id="opl" hidden>Apertura<select id="ops">${OPN.map((t, i) => `<option value="${i}" ${i == o.op ? 'selected' : ''}>${t[0]}</option>`).join('')}</select></label></details>`;
+  $('#lista', root).innerHTML = GRP.map((g, i) => `<section><h2>${g}</h2><div class="bots">${BOTS.filter(b => b.grp === i).map(card).join('')}${i === 3 ? card({ ...MOTORE, elo: 'da 250 a 3190' }) : ''}</div></section>`).join('');
   function card(b) { const w = S.games.filter(g => g.bot.id === b.id && g.res && g.res.win === g.color).length; return `<button class="bot" data-bot="${b.id}">${avatar(b)}<b>${esc(b.name)}</b><small>${b.elo}</small>${w && b.id !== 'motore' ? `<i class="won" title="Battuto">${ic('ok')}</i>` : ''}</button>`; }
-  const notes = () => { $('#mn', root).textContent = MODE.find(m => m[0] === o.mode)[2]; $('#vn', root).textContent = VAR.find(m => m[0] === o.variant)[2]; $('#opl', root).hidden = o.variant !== 'apertura'; };
-  notes(); draw(); onSeg(root, (k, v) => { o[k] = v; notes(); });
-  root.addEventListener('click', e => { const b = e.target.closest('[data-bot]'); if (b) { o.bot = b.dataset.bot; draw(); $('#scelto', root).scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } });
+  const notes = () => { $('#mn', root).textContent = MODE.find(m => m[0] === o.mode)[2]; $('#vn', root).textContent = VAR.find(m => m[0] === o.variant)[2]; $('#opl', root).hidden = o.variant !== 'apertura'; $('#pv', root).textContent = `${TC.find(m => m[0] === o.tc)[1]}, ${VAR.find(m => m[0] === o.variant)[1].toLowerCase()}`; };
+  notes(); draw(); { const L = $('#lista', root), x = $(`[data-bot="${o.bot}"]`, L); requestAnimationFrame(() => { if (x) L.scrollLeft = x.getBoundingClientRect().left - L.getBoundingClientRect().left - L.clientWidth / 2 + 45; }); }
+  onSeg(root, (k, v) => { o[k] = v; notes(); });
+  root.addEventListener('click', e => { const b = e.target.closest('[data-bot]'); if (b) { o.bot = b.dataset.bot; draw(); if (innerWidth >= 600) $('#scelto', root).scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } });
   root.addEventListener('input', e => { if (e.target.id === 'elo') { o.elo = +e.target.value; $('output', root).textContent = o.elo; $('h1 span', root).textContent = o.elo; } });
   root.addEventListener('change', e => { if (e.target.id === 'tc') o.tc = e.target.value; if (e.target.id === 'var') o.variant = e.target.value; if (e.target.id === 'ops') o.op = +e.target.value; notes(); });
   $('#via', root).onclick = async () => {
@@ -55,7 +56,7 @@ export const resText = g => !g.res ? 'In corso' : g.res.win ? (g.res.win === g.c
 export const whyText = g => g.res ? WHY[g.res.why] : '';
 
 export function gameView(root) {
-  const g = S.cur; if (!g) { go('gioca'); return; }
+  const g = S.cur; if (!g) { setTimeout(() => { swap('casa'); render(); }); return; }
   const bot = botById(g.bot.id, g.bot.elo), me = g.color, cpu = other(me), assist = g.mode === 'assistita', free = g.mode !== 'sfida', blind = g.variant === 'cieca';
   let c = load(g.start); g.moves.forEach(m => c.move(m)); let view = g.moves.length, dead = false, over = false, thinking = null, evals = {}, coachJob = null, tick, lastT = performance.now(), paused = false;
   root.innerHTML = `<div class="stage game"><div class="col">${pbar(avatar(bot), bot.name, bot.elo, 'opp')}<div id="ev"></div><div class="bw ${blind ? 'blind' : ''}"></div>${pbar(myAv(), myName(), S.cpu?.n ? Math.round(S.cpu.r) : '', 'mee')}</div>
@@ -87,8 +88,8 @@ export function gameView(root) {
     if (over || thinking || paused || view !== g.moves.length || c.turn() !== me) return; if (set().confirm && !g.clk) { bd.arrows([[u, 'g']]); const ok = await dialog('Confermi la mossa?', '', [['Gioca', true, 'pri'], ['Annulla', false]]); bd.arrows([]); if (!ok) return; }
     const f0 = c.fen(), m = apply(u); if (!m) return; const r = check(); if (r) return end(r);
     if (assist) {
-      thinking = {}; const a = await evalAt(f0), f1 = c.fen(), b = await evalAt(f1); thinking = null; if (dead || over || !a || !b) return dead || cpuTurn();
-      const k = await judge(f0, uciOf(m), a, b); if (dead) return; eb?.set(b.lines[0], me === 'b'); const bad = ['errore', 'grave', 'persa'].includes(k.cls);
+      const tok = thinking = {}, f1 = c.fen(), a = await evalAt(f0), b = a && await evalAt(f1); if (dead || over || thinking !== tok) return; if (!a || !b) { thinking = null; return cpuTurn(); }
+      const k = await judge(f0, uciOf(m), a, b); if (dead || over || thinking !== tok) return; thinking = null; eb?.set(b.lines[0], me === 'b'); const bad = ['errore', 'grave', 'persa'].includes(k.cls);
       say(`<b class="k ${k.cls}">${CLS[k.cls][0]}</b> ${esc(k.txt)}`, 'k-' + k.cls, bad ? `<div class="btns"><button class="btn sm pri" data-t="retry">Ritira la mossa</button><button class="btn sm" data-t="goon">Continua</button></div>` : '');
       if (bad) { paused = true; bd.color = null; return; }
     }
@@ -106,7 +107,7 @@ export function gameView(root) {
     if (dead || over || thinking !== job) return; thinking = null; $('#opp', root).classList.remove('think'); if (!u) return; view = g.moves.length;
     const f0 = c.fen(), m = apply(u); if (!m) return; const r = check(); if (r) return end(r);
     const pre = bd.takePre(); if (pre) return void setTimeout(() => user(pre), 80);
-    if (assist) { const b = await evalAt(c.fen()); if (!dead && b && !over) { eb?.set(b.lines[0], me === 'b'); if (c.turn() === me) { const mo = motifs(f0, u).filter(x => !/^(cambia|sviluppa)/.test(x)); if (mo.length) say(`${esc(san(m.san))}: ${esc(mo.slice(0, 2).join(' e '))}.`); } } }
+    if (assist) { const n1 = g.moves.length, b = await evalAt(c.fen()); if (!dead && b && !over && g.moves.length === n1) { eb?.set(b.lines[0], me === 'b'); if (c.turn() === me) { const mo = motifs(f0, u).filter(x => !/^(cambia|sviluppa)/.test(x)); if (mo.length) say(`${esc(san(m.san))}: ${esc(mo.slice(0, 2).join(' e '))}.`); } } }
     else if (m.captured && 'qrbn'.includes(m.captured) && Math.random() < .35) say(pick(['Questo lo prendo io.', 'Grazie, non serviva più?', 'Un pezzo in meno.', 'Interessante scambio.']));
     else if (c.isCheck() && Math.random() < .4) say(pick(['Scacco.', 'Attento al re.']));
   }
@@ -131,7 +132,7 @@ export function gameView(root) {
       do { g.moves.pop(); c.undo(); } while (g.moves.length > g.pre && c.turn() !== me); view = g.moves.length; g.help++; bd.arrows([]); draw(); save(); say('Mossa ritirata. Ripensaci con calma.'); if (c.turn() !== me) cpuTurn(); return;
     }
     if (t === 'hint') {
-      if (c.turn() !== me || thinking) return; const f = c.fen(); say('Vediamo…'); const r = await evalAt(f, 13); if (dead || c.fen() !== f || !r?.best) return; g.help++; const n = bd.hint === f ? 2 : 1; bd.hint = f;
+      if (paused) return toast('Scegli prima se ritirare la mossa'); if (c.turn() !== me || thinking) return toast('Aspetta la sua mossa'); if (view !== g.moves.length) { view = g.moves.length; draw(); } const f = c.fen(); say('Vediamo…'); const r = await evalAt(f, 13); if (dead || over || c.fen() !== f) return; if (!r?.best) return say('Non riesco a trovare un consiglio. Riprova.'); g.help++; const n = bd.hint === f ? 2 : 1; bd.hint = f;
       const mo = motifs(f, r.best); if (n === 1) { bd.mark([[r.best.slice(0, 2), 'h']]); say(`Guarda questo pezzo${mo.length ? `: una sua mossa ${esc(mo[0])}` : ''}. ${esc(piani(f, me)[0][0])}`, '', `<div class="btns"><button class="btn sm" data-t="hint">Mostra la mossa</button></div>`); } else { bd.mark([]); bd.arrows([[r.best, 'g']]); say(`${firstSan(f, [r.best])}${mo.length ? ': ' + esc(mo.slice(0, 2).join(' e ')) : ''}.`); } return;
     }
     if (t === 'resign') { if (await dialog('Abbandoni la partita?', '', [['Abbandona', true, 'dan'], ['Continua a giocare', false]])) end({ win: cpu, why: 'resa' }); return; }

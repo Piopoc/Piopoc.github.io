@@ -1,5 +1,5 @@
 // Analisi: revisione delle partite e scacchiera libera, senza limiti.
-import { START, $, $$, h, esc, load, tryMove, san, uciOf, pvSan, fmtEval, winPct, openings, epd, clamp, other, Chess } from './util.js';
+import { plural, dec, nomeOp, START, $, $$, h, esc, load, tryMove, san, uciOf, pvSan, fmtEval, winPct, openings, epd, clamp, other, Chess } from './util.js';
 import { S, set, save, addGame } from './state.js';
 import { Board, moveSound, mini } from './board.js';
 import { search, engineInfo } from './engine.js';
@@ -13,7 +13,7 @@ import { sound } from './sound.js';
 import { go } from './router.js';
 
 const date = ts => new Date(ts).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
-export const gameRow = g => { const w = g.res?.win; return `<button class="grow" data-g="${g.id}"><i class="rs ${!w ? 'd' : w === g.color ? 'w' : 'l'}">${!w ? '½' : w === g.color ? '1' : '0'}</i><span><b>${esc(g.bot.name)}</b> <small>${g.bot.elo}</small><br><small>${resText(g)} per ${whyText(g)}, ${Math.ceil(g.moves.length / 2)} mosse${g.op ? ', ' + esc(g.op.split(':')[0]) : ''}</small></span><em>${g.rev ? (g.rev.acc[g.color] ?? '–') + '%' : date(g.ts)}</em></button>`; };
+export const gameRow = g => { const w = g.res?.win; return `<button class="grow" data-g="${g.id}"><i class="rs ${!w ? 'd' : w === g.color ? 'w' : 'l'}">${!w ? '½' : w === g.color ? '1' : '0'}</i><span><b>${esc(g.bot.name)}</b> <small>${g.bot.elo}</small><br><small>${resText(g)} per ${whyText(g)}, ${plural(Math.ceil(g.moves.length / 2), 'mossa', 'mosse')}${g.op ? ', ' + esc(nomeOp(g.op).split(':')[0]) : ''}</small></span><em>${g.rev ? dec(g.rev.acc[g.color] ?? '–') + '%' : date(g.ts)}</em></button>`; };
 
 export function analysisHub(root) {
   const gs = S.games.slice(0, 40);
@@ -25,6 +25,7 @@ export function analysisHub(root) {
     if (await p !== 'ok' || !txt.trim()) return; const o = parse(txt.trim()); if (!o) return toast('Non riesco a leggere questo testo'); free = o; go('analisi', 'libera');
   };
 }
+let posto = null; // dove riprendere tornando da una lezione aperta qui
 export let free = { start: START, moves: [] };
 export const setFree = o => { free = o; };
 export function parse(t) {
@@ -38,7 +39,7 @@ export function analysisView(root, param) {
   let detto = '', raccontoT = '', startShown = false, dep = set().depth, rj = null, N = 0; const node = (fen, s, u, p) => ({ id: N++, fen, san: s, uci: u, p, kids: [], ply: p ? p.ply + 1 : 0 });
   const rootN = node(g.start), byId = [rootN]; let main = [rootN];
   { const c = load(g.start); let n = rootN; for (const s of g.moves) { const m = c.move(s), k = node(c.fen(), m.san, uciOf(m), n); byId.push(k); n.kids.push(k); n = k; main.push(k); } }
-  let cur = isFree || rev ? (isFree ? main.at(-1) : rootN) : rootN;
+  let cur = isFree ? main.at(-1) : rev && posto?.id === g.id && main[posto.ply] || rootN; posto = null;
   root.innerHTML = `<div class="stage anl"><div class="col"><div id="ev"></div><div class="bw"></div></div><div class="side"><div class="say coach" id="say" hidden></div><div class="ctl"><button data-t="first" aria-label="Inizio">${ic('inizio')}</button><button data-t="prev" aria-label="Indietro">${ic('indietro')}</button><button data-t="next" aria-label="Avanti">${ic('avanti')}</button><button data-t="last" aria-label="Fine">${ic('fine')}</button><button data-t="flip" aria-label="Gira">${ic('gira')}</button><button data-t="engine" aria-pressed="false" aria-label="Motore" class="eng">Motore</button><button data-t="more" aria-label="Altro">${ic('altro')}</button></div><div id="tabs"></div><div class="lines" id="lines" hidden></div><div class="opn" id="opn"></div><div id="panel"></div></div></div>`;
   const eb = evalBar(); $('#ev', root).append(eb.el);
   const bd = new Board($('.bw', root), { fen: cur.fen, flip, color: 'both', onMove: (u, m) => play(u) });
@@ -86,9 +87,9 @@ export function analysisView(root, param) {
     const cnt = q => { const o = {}; rev.mv.forEach((x, i) => { if ((load(main[i].fen).turn()) === q) o[x.k] = (o[x.k] || 0) + 1; }); return o; }, a = cnt('w'), b = cnt('b'), nm = q => g.bot ? (q === me ? 'Tu' : esc(g.bot.name)) : q === 'w' ? 'Bianco' : 'Nero';
     const errs = g.bot ? S.errs.filter(x => x.id.startsWith(g.id + '-')).length : 0;
     const rac = g.bot ? racconto(g, rev) : []; raccontoT = rac.join(' ');
-    p.innerHTML = `${rac.length ? `<div class="rac"><h3>Com'è andata${haVoce() ? `<button class="vo" data-t="voceR" aria-label="Ascolta il racconto">${ic('voce')}</button>` : ''}</h3><p>${rac.map(esc).join(' ')}</p></div>` : ''}<div class="gw">${graph()}</div><div class="accs"><div class="cw"><small>${nm('w')}</small><b>${rev.acc.w ?? '–'}</b><small>precisione</small></div><div class="cb"><small>${nm('b')}</small><b>${rev.acc.b ?? '–'}</b><small>precisione</small></div></div>
+    p.innerHTML = `${rac.length ? `<div class="rac"><h3>Com'è andata${haVoce() ? `<button class="vo" data-t="voceR" aria-label="Ascolta il racconto">${ic('voce')}</button>` : ''}</h3><p>${rac.map(esc).join(' ')}</p></div>` : ''}<div class="gw">${graph()}</div><div class="accs"><div class="cw"><small>${nm('w')}</small><b>${dec(rev.acc.w ?? '–')}</b><small>precisione</small></div><div class="cb"><small>${nm('b')}</small><b>${dec(rev.acc.b ?? '–')}</b><small>precisione</small></div></div>
     <table class="cls"><tbody>${Object.keys(CLS).filter(k => a[k] || b[k]).map(k => `<tr><td class="n">${a[k] || 0}</td><td><i class="kb ${k}">${CLS[k][1]}</i> ${CLS[k][0]}</td><td class="n">${b[k] || 0}</td></tr>`).join('')}</tbody></table>
-    <h3>Per fase di gioco</h3><div class="ph">${['apertura', 'mediogioco', 'finale'].map(f => rev.ph.w[f] == null && rev.ph.b[f] == null ? '' : `<div><span>${f[0].toUpperCase() + f.slice(1)}</span><b>${rev.ph.w[f] ?? '–'}</b><b>${rev.ph.b[f] ?? '–'}</b></div>`).join('')}</div>${rev.op ? `<p class="note">Apertura: ${esc(rev.op.name)} (${rev.op.eco})</p>` : ''}
+    <h3>Per fase di gioco</h3><div class="ph">${['apertura', 'mediogioco', 'finale'].map(f => rev.ph.w[f] == null && rev.ph.b[f] == null ? '' : `<div><span>${f[0].toUpperCase() + f.slice(1)}</span><b>${dec(rev.ph.w[f] ?? '–')}</b><b>${dec(rev.ph.b[f] ?? '–')}</b></div>`).join('')}</div>${rev.op ? `<p class="note">Apertura: ${esc(nomeOp(rev.op.name))} (${rev.op.eco})</p>` : ''}
     <div class="btns wrap"><button class="btn pri" data-t="key">Rivedi le mosse</button>${errs ? `<button class="btn" data-t="errs">Allena ${errs === 1 ? "l'errore" : `i ${errs} errori`}</button>` : ''}<button class="btn" data-t="redo">Analizza più a fondo</button></div>`; graphCursor();
   }
   function startPanel() {
@@ -125,7 +126,7 @@ export function analysisView(root, param) {
       if (v === 'pgn' || v === 'fen') { const s = v === 'fen' ? cur.fen : pgn({ ...g, moves: line(), res: isMain(cur) ? g.res : null, ...(isMain(cur) ? {} : { bot: null }) }, set().name || 'Io'); navigator.clipboard?.writeText(s).then(() => toast('Copiato'), () => dialog('Copia da qui', `<textarea rows="8" readonly>${esc(s)}</textarea>`)); }
     }
   }
-  const click = e => { const lz = e.target.closest('[data-lez]'); if (lz) return go('lezione', lz.dataset.lez); const n = e.target.closest('[data-n]'); if (n) return to(byId.find(x => x.id === +n.dataset.n)); const l = e.target.closest('[data-pv]'); if (l && l.dataset.pv) return play(l.dataset.pv); const gr = e.target.closest('.gw'); if (gr) { const r = gr.getBoundingClientRect(); return to(main[clamp(Math.round((e.clientX - r.left) / r.width * (main.length - 1)), 0, main.length - 1)]); } const t = e.target.closest('[data-t]'); if (t) act(t.dataset.t, e); };
+  const click = e => { const lz = e.target.closest('[data-lez]'); if (lz) { posto = { id: g.id, ply: cur.ply }; return go('lezione', lz.dataset.lez); } const n = e.target.closest('[data-n]'); if (n) return to(byId.find(x => x.id === +n.dataset.n)); const l = e.target.closest('[data-pv]'); if (l && l.dataset.pv) return play(l.dataset.pv); const gr = e.target.closest('.gw'); if (gr) { const r = gr.getBoundingClientRect(); return to(main[clamp(Math.round((e.clientX - r.left) / r.width * (main.length - 1)), 0, main.length - 1)]); } const t = e.target.closest('[data-t]'); if (t) act(t.dataset.t, e); };
   const keyb = e => { if (e.target.closest('input,textarea,select') || $('.dlg')) return; const k = { ArrowLeft: 'prev', ArrowRight: 'next', ArrowUp: 'first', ArrowDown: 'last', f: 'flip' }[e.key]; if (k) { e.preventDefault(); act(k); } };
   root.addEventListener('click', click); addEventListener('keydown', keyb); onSeg(root, (k, v) => { if (k === 'dep') dep = v; if (k === 'tab') { tab = v; panel(); } });
   if (isFree && g.quick) cur = rootN; if (isFree && (g.quick || !g.moves.length) && !free.rev) { startShown = true; tab = 'mosse'; eng = true; showEngine(); } if (free.rev && isFree) { rev = free.rev; tab = 'riep'; } panel(); to(cur, false);

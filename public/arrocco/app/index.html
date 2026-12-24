@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Arrocco">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#3b1b47">
-<script>window.ARROCCO_RETE = true; if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>
+<script>window.ARROCCO_RETE = true; if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {})); if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener("controllerchange", () => { if (!document.body.classList.contains("focus")) location.reload(); });</script>
 <link rel="stylesheet" href="css/app.css">
 </head><body>
 <div id="app">

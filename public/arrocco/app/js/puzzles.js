@@ -1,0 +1,106 @@
+// Problemi: classificati, a tema, del giorno, corsa, dai propri errori. Nessun limite.
+import { $, $$, h, esc, load, tryMove, san, uciOf, other, sleep, pick, clamp, today, winPct, fmtClock, plural } from './util.js';
+import { S, set, save, mark } from './state.js';
+import { Board, moveSound, mini } from './board.js';
+import { search } from './engine.js';
+import { motifs, firstSan } from './coach.js';
+import { ic, dialog, toast, spark, seg } from './ui.js';
+import { sound } from './sound.js';
+import { setFree } from './analysis.js';
+import { go } from './router.js';
+
+export const TH = {
+  fork: 'Forchetta', pin: 'Inchiodatura', skewer: 'Infilata', discoveredAttack: 'Attacco di scoperta', doubleCheck: 'Scacco doppio', hangingPiece: 'Pezzo indifeso', trappedPiece: 'Pezzo intrappolato', capturingDefender: 'Eliminare il difensore', deflection: 'Deviazione', attraction: 'Adescamento', clearance: 'Sgombero', interference: 'Interferenza', intermezzo: 'Mossa intermedia', xRayAttack: 'Raggi X', sacrifice: 'Sacrificio', quietMove: 'Mossa silenziosa', defensiveMove: 'Difesa', zugzwang: 'Zugzwang', exposedKing: 'Re esposto', kingsideAttack: 'Attacco al re', queensideAttack: 'Attacco sul lato di donna', attackingF2F7: 'Attacco a f2 e f7', advancedPawn: 'Pedone avanzato', promotion: 'Promozione', underPromotion: 'Sottopromozione', enPassant: 'Presa al varco',
+  mateIn1: 'Matto in 1', mateIn2: 'Matto in 2', mateIn3: 'Matto in 3', mateIn4: 'Matto in 4', mateIn5: 'Matto in 5 o più', backRankMate: 'Matto del corridoio', smotheredMate: 'Matto affogato', anastasiaMate: 'Matto di Anastasia', arabianMate: 'Matto arabo', hookMate: 'Matto a uncino', operaMate: "Matto dell'Opera", pillsburysMate: 'Matto di Pillsbury', epauletteMate: 'Matto delle spalline', dovetailMate: 'Matto a coda di rondine',
+  opening: 'Apertura', middlegame: 'Mediogioco', endgame: 'Finale', pawnEndgame: 'Finale di pedoni', rookEndgame: 'Finale di torri', bishopEndgame: 'Finale di alfieri', knightEndgame: 'Finale di cavalli', queenEndgame: 'Finale di donne', queenRookEndgame: 'Finale di donna e torre',
+};
+const GR = [['Motivi tattici', ['fork', 'pin', 'skewer', 'discoveredAttack', 'hangingPiece', 'trappedPiece', 'capturingDefender', 'deflection', 'attraction', 'sacrifice', 'intermezzo', 'interference', 'clearance', 'xRayAttack', 'doubleCheck', 'quietMove', 'defensiveMove', 'zugzwang']], ['Matti', ['mateIn1', 'mateIn2', 'mateIn3', 'mateIn4', 'backRankMate', 'smotheredMate', 'anastasiaMate', 'arabianMate', 'hookMate', 'operaMate', 'pillsburysMate', 'epauletteMate', 'dovetailMate']], ['Attacco', ['kingsideAttack', 'exposedKing', 'queensideAttack', 'attackingF2F7']], ['Fasi e finali', ['opening', 'middlegame', 'endgame', 'pawnEndgame', 'rookEndgame', 'bishopEndgame', 'knightEndgame', 'queenEndgame', 'queenRookEndgame']], ['Pedoni', ['advancedPawn', 'promotion', 'underPromotion', 'enPassant']]];
+
+let man; const files = {}; export const manifest = () => man ||= fetch('data/puzzles.json').then(r => r.json()).catch(e => { man = null; throw e; });
+const band = f => files[f] ||= fetch('data/' + f).then(r => r.text()).then(t => t.trim().split('\n').slice(1).map(l => { const [id, fen, moves, rating, themes] = l.split(','); return { id, fen, moves: moves.split(' '), rating: +rating, themes: themes ? themes.split(' ') : [] }; })).catch(e => { delete files[f]; throw e; });
+/** Prossimo problema vicino a un punteggio, non ancora visto. */
+export async function nextPuzzle({ rating = 1000, theme = null, min = 0, max = 9999, skip = null, seen = S.puz.seen }) {
+  const M = (await manifest()).filter(b => b.max > min && b.min <= max && (!theme || b.themes[theme])), dist = b => rating < b.min ? b.min - rating : rating >= b.max ? rating - b.max + 1 : 0; M.sort((a, b) => dist(a) - dist(b));
+  for (const pass of [0, 1]) for (const b of M) {
+    let L = (await band(b.file)).filter(p => p.rating >= min && p.rating <= max && (!theme || p.themes.includes(theme)) && !skip?.has(p.id) && (pass || seen[p.id] === undefined)); if (!L.length) continue;
+    L.sort((x, y) => Math.abs(x.rating - rating) - Math.abs(y.rating - rating)); return pick(L.slice(0, Math.max(12, Math.min(60, L.length >> 3))));
+  }
+  return null;
+}
+export async function dailyPuzzle(day) {
+  let x = 2166136261; for (const ch of 'arrocco' + day) x = Math.imul(x ^ ch.charCodeAt(0), 16777619) >>> 0; const M = await manifest(), b = M[3 + x % 4], L = await band(b.file); return L[(x >>> 3) % L.length];
+}
+/** Fa risolvere un problema su una scacchiera. on: {ready, good, bad, solved} */
+export class Solver {
+  constructor(bd, on) { this.bd = bd; this.on = on; bd.o.onMove = (u, m) => this.user(u, m); }
+  async load(p) {
+    const tk = this.tk = {}; this.p = p; this.i = 0; this.failed = false; this.shown = false; this.done = false; this.hints = 0; this.busy = true; const bd = this.bd; bd.color = null; bd.arrows([]); bd.mark([]); bd.badge = null;
+    this.c = load(p.fen); this.me = p.own ? this.c.turn() : other(this.c.turn()); bd.setFlip(this.me === 'b'); bd.set(p.fen, { anim: false }); this.on.ready?.(this.me); if (!p.own) { await sleep(450); if (this.tk !== tk) return; this.auto(); } this.busy = false; bd.color = this.me;
+  }
+  auto() { const m = this.c.move(mvo(this.p.moves[this.i++])); this.bd.set(this.c.fen(), { last: [m.from, m.to] }); moveSound(this.c, m); }
+  async user(u, m) {
+    if (this.busy || this.done) return; const tk = this.tk, want = this.p.moves[this.i], c = load(this.c.fen()), x = tryMove(c, u); let ok = u === want || c.isCheckmate();
+    if (!ok && this.p.own) { this.busy = true; this.bd.set(c.fen(), { last: [x.from, x.to] }); const [a, b] = [await search({ fen: this.c.fen(), go: 'depth 13 movetime 800' }).promise, await search({ fen: c.fen(), go: 'depth 13 movetime 800' }).promise]; if (this.tk !== tk) return; this.busy = false; const w = e => x.color === 'w' ? winPct(e) : 100 - winPct(e); ok = a && b && w(a.lines[0]) - w(b.lines[0]) < 5; }
+    this.bd.arrows([]); this.bd.mark([]); this.bd.set(c.fen(), { last: [x.from, x.to] });
+    if (!ok) { this.busy = true; this.bd.setBadge([x.to, 'grave', '✕']); sound('sbagliato'); const first = !this.failed; this.failed = true; this.on.bad?.(x, first); await sleep(650); if (this.tk !== tk || this.done) return; this.bd.badge = null; this.bd.set(this.c.fen()); this.busy = false; return; }
+    this.c = c; this.i++; this.bd.setBadge([x.to, 'migliore', '✓']);
+    if (this.i >= this.p.moves.length || c.isCheckmate()) { this.finish(); sound('giusto'); return; }
+    moveSound(c, x); this.on.good?.(x); this.busy = true; await sleep(480); if (this.tk !== tk) return; this.bd.badge = null; this.auto(); this.busy = false;
+  }
+  finish() { this.done = true; this.bd.color = null; this.on.solved?.(!this.failed && !this.hints); }
+  hint() { if (this.done || this.busy) return null; const u = this.p.moves[this.i], n = ++this.hints; if (n === 1) { this.bd.mark([[u.slice(0, 2), 'h']]); const m = motifs(this.c.fen(), u); return m.length ? `Muovi il pezzo evidenziato: ${m[0]}.` : 'Muovi il pezzo evidenziato.'; } this.bd.arrows([[u, 'g']]); return `La mossa è ${firstSan(this.c.fen(), [u])}.`; }
+  async solution() { const tk = this.tk; this.shown = true; this.failed = true; this.busy = true; this.done = true; this.bd.color = null; this.bd.arrows([]); this.bd.mark([]); this.bd.badge = null; this.bd.set(this.c.fen()); while (this.i < this.p.moves.length) { await sleep(650); if (this.tk !== tk) return; this.auto(); } this.on.solved?.(false); }
+}
+const mvo = u => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
+export function rate(p, ok) {
+  const z = S.puz, ex = 1 / (1 + 10 ** ((p.rating - z.rating) / 400)), k = 14 + z.rd / 350 * 70, d = Math.round(k * ((ok ? 1 : 0) - ex)); z.rating = Math.max(200, z.rating + d); z.rd = Math.max(45, z.rd * .94); z.n++; if (ok) { z.ok++; z.streak++; } else z.streak = 0; z.best = Math.max(z.best, z.rating); z.hist = [...z.hist, z.rating].slice(-80); z.seen[p.id] = ok ? 1 : 0; mark('p'); return d;
+}
+export function puzzleHub(root) {
+  const z = S.puz, d = today(), e = S.errs.filter(x => x.ok < 2).length;
+  root.innerHTML = `<div class="page"><section class="hero puz"><div><h1>Problemi</h1><p>Il tuo punteggio</p><b class="num">${Math.round(z.rating)}</b><p class="s">${plural(z.n, 'risolto o tentato', 'risolti o tentati')}, ${z.n ? Math.round(z.ok / z.n * 100) : 0}% giusti al primo colpo</p><button class="btn big pri" data-go="classificati">${ic('gioca')} Risolvi</button></div>${spark(z.hist)}</section>
+  <div class="tiles"><button class="tile a" data-go="giorno">${ic('giorno')}<b>Problema del giorno</b><small>${S.daily[d] ? 'Risolto. Puoi fare quelli passati' : 'Più tutti quelli passati'}</small></button><button class="tile b" data-go="corsa">${ic('corsa')}<b>Corsa</b><small>Record: ${S.rush.m3} in 3 min, ${S.rush.m5} in 5, ${S.rush.surv} sopravvivenza</small></button><button class="tile c" data-go="errori">${ic('errori')}<b>I tuoi errori</b><small>${e ? plural(e, 'posizione presa', 'posizioni prese') + ' dalle tue partite' : 'Analizza una partita per crearli'}</small></button></div>
+  <h2>Per tema</h2>${GR.map(([t, k]) => `<h3>${t}</h3><div class="chips">${k.map(x => `<button data-go="tema-${x}">${TH[x]}</button>`).join('')}</div>`).join('')}<p class="note">Oltre 42.000 problemi presi dal database aperto di Lichess (CC0). Li fai quando vuoi, quanti ne vuoi.</p></div>`;
+  root.onclick = async ev => {
+    const b = ev.target.closest('[data-go]')?.dataset.go; if (!b) return; if (b === 'giorno') return go('calendario'); if (b === 'errori' && !S.errs.length) return toast('Prima analizza una partita: gli errori finiscono qui');
+    if (b === 'corsa') { const v = await dialog('Corsa', `<p>Più ne risolvi, più diventano difficili. Tre errori e finisce.</p><div class="menu"><button data-v="m3">${ic('tempo')} 3 minuti</button><button data-v="m5">${ic('tempo')} 5 minuti</button><button data-v="surv">${ic('fuoco')} Sopravvivenza, senza tempo</button></div>`); if (v) go('corsa', v); return; } go('problema', b);
+  };
+}
+export function calendarView(root) {
+  let d = new Date(); d.setDate(1); const draw = () => {
+    const y = d.getFullYear(), m = d.getMonth(), n = new Date(y, m + 1, 0).getDate(), off = (new Date(y, m, 1).getDay() + 6) % 7, t = today(); let s = '<i></i>'.repeat(off);
+    for (let i = 1; i <= n; i++) { const k = today(new Date(y, m, i)); s += `<button data-d="${k}" ${k > t ? 'disabled' : ''} class="${S.daily[k] ? 'ok' : ''} ${k === t ? 'og' : ''}">${i}${S.daily[k] ? ic('ok') : ''}</button>`; }
+    root.innerHTML = `<div class="page nar"><h1>Problema del giorno</h1><div class="calh"><button data-m="-1" aria-label="Mese precedente">${ic('indietro')}</button><b>${d.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' })}</b><button data-m="1" aria-label="Mese successivo">${ic('avanti')}</button></div><div class="cal">${['L', 'M', 'M', 'G', 'V', 'S', 'D'].map(x => `<small>${x}</small>`).join('')}${s}</div><button class="btn big pri" data-d="${t}">${ic('gioca')} ${S.daily[t] ? 'Rivedi quello di oggi' : 'Risolvi quello di oggi'}</button></div>`;
+  }; draw();
+  root.onclick = e => { const m = e.target.closest('[data-m]'); if (m) { d.setMonth(d.getMonth() + +m.dataset.m); return draw(); } const b = e.target.closest('[data-d]'); if (b) go('problema', 'giorno-' + b.dataset.d); };
+}
+export function puzzleView(root, mode) {
+  const theme = mode.startsWith('tema-') ? mode.slice(5) : null, day = mode.startsWith('giorno-') ? mode.slice(7) : null, own = mode === 'errori', rated = mode === 'classificati'; let dead = false, p, scored, ownQ = own ? S.errs.filter(x => x.ok < 2).sort((a, b) => a.ok - b.ok) : [], qi = 0;
+  root.innerHTML = `<div class="stage"><div class="col"><div class="turnbar" id="tb"></div><div class="bw"></div></div><div class="side"><div class="say" id="say" aria-live="polite"></div><div class="tools" id="tl"></div></div></div>`;
+  const bd = new Board($('.bw', root), {}), say = (cls, t, x = '') => { $('#say', root).className = 'say ' + cls; $('#say', root).innerHTML = `<div><p>${t}</p>${x}</div>`; };
+  const tools = done => $('#tl', root).innerHTML = done ? `<button data-t="ana">${ic('analisi')}<span>Analizza</span></button><button data-t="again">${ic('annulla')}<span>Rifai</span></button><button data-t="next" class="pri">${ic('avanti')}<span>${day ? 'Calendario' : 'Prossimo'}</span></button>` : `<button data-t="hint">${ic('idea')}<span>Aiuto</span></button><button data-t="sol">${ic('ok')}<span>Soluzione</span></button><button data-t="next">${ic('avanti')}<span>Salta</span></button>`;
+  const score = ok => { if (scored) return null; scored = true; if (own) { const x = S.errs.find(e => e.id === p.id); if (x) x.ok = ok ? x.ok + 1 : 0; mark('p'); return null; } if (day) { if (ok) S.daily[day] = 1; S.puz.seen[p.id] = ok ? 1 : 0; mark('p'); return null; } const d = rated ? rate(p, ok) : (S.puz.seen[p.id] = ok ? 1 : 0, mark('p'), null); save('base'); return d; };
+  const sv = new Solver(bd, {
+    ready(me) { tools(false); $('#tb', root).innerHTML = `<i class="${me}"></i><b>${me === 'w' ? 'Muove il Bianco' : 'Muove il Nero'}</b><span>${rated ? `Punteggio ${Math.round(S.puz.rating)}` : theme ? TH[theme] : day ? new Date(day + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'long' }) : `Contro ${esc(p.vs)}`}</span>`; say('', own ? `Qui avevi giocato <b>${san(p.played)}</b>. Trova di meglio.` : 'Trova la mossa migliore.'); },
+    good() { say('ok', pick(['Giusto, continua.', 'Bene. E adesso?', 'Esatto, non fermarti.'])); }, bad(x, first) { const d = first ? score(false) : null; say('ko', `<b>${san(x.san)}</b> non è la mossa giusta. Riprova.${d ? ` <em>${d}</em>` : ''}`); },
+    solved(ok) { const d = score(ok); tools(true); const T = p.themes?.filter(t => TH[t] && !['middlegame', 'endgame', 'opening'].includes(t)).slice(0, 4) || []; say(sv.failed || sv.hints ? '' : 'ok', `${sv.shown ? 'Ecco la soluzione.' : sv.failed ? 'Trovata, anche se non al primo colpo.' : sv.hints ? 'Risolto con un aiuto.' : pick(['Risolto!', 'Perfetto.', 'Colpo trovato!'])}${d ? ` <em class="up">${d > 0 ? '+' : ''}${d}</em>` : ''}${S.puz.streak > 2 && rated ? ` ${S.puz.streak} di fila.` : ''}`, `${T.length ? `<div class="chips sm">${T.map(t => `<span>${TH[t]}</span>`).join('')}</div>` : ''}${p.rating ? `<p class="note">Difficoltà ${p.rating}</p>` : ''}`); },
+  });
+  async function next() {
+    scored = false; say('', 'Carico il problema…'); try {
+      if (own) { if (!ownQ.length) { say('ok', 'Hai ripassato tutti i tuoi errori. Analizza altre partite per crearne di nuovi.'); $('#tl', root).innerHTML = ''; return; } const e = ownQ[qi++ % ownQ.length]; p = { ...e, own: true, moves: [e.sol] }; }
+      else if (day) p = await dailyPuzzle(day); else p = await nextPuzzle({ rating: S.puz.rating + (rated ? Math.random() * 160 - 80 : 0), theme });
+    } catch { if (!dead) say('ko', 'Non riesco a caricare i problemi. Controlla la connessione.', `<button class="btn sm pri" data-t="next">Riprova</button>`); return; } if (!dead) sv.load(p);
+  }
+  root.onclick = e => { const t = e.target.closest('[data-t]')?.dataset.t; if (!t) return; if (t === 'hint') { const x = sv.hint(); if (x) say('', x); } if (t === 'sol') { score(false); sv.solution(); } if (t === 'again') { scored = true; sv.load(p); } if (t === 'next') { if (day && p) return go('calendario'); next(); } if (t === 'ana') { const c = load(p.fen), mv = []; for (const u of p.own ? p.pv.split(' ') : p.moves) { const m = tryMove(c, u); if (!m) break; mv.push(m.san); } setFree({ start: p.fen, moves: mv, quick: 1 }); go('analisi', 'libera'); } };
+  next(); return () => { dead = true; sv.tk = null; save('base'); };
+}
+export function rushView(root, kind) {
+  let dead = false, n = 0, err = 0, left = kind === 'm3' ? 180000 : kind === 'm5' ? 300000 : null, r = 500, p, tick, over = false, q = []; const skip = new Set();
+  root.innerHTML = `<div class="stage"><div class="col"><div class="turnbar rush"><b id="rn">0</b><span id="rx"></span><em id="rt">${left ? fmtClock(left) : '∞'}</em></div><div class="bw"></div></div><div class="side"><div class="say" id="say"></div><div class="rlog" id="rl"></div></div></div>`;
+  const bd = new Board($('.bw', root), {}), st = () => { $('#rn', root).textContent = n; $('#rx', root).innerHTML = [0, 1, 2].map(i => `<i class="${i < err ? 'x' : ''}">${ic('no')}</i>`).join(''); };
+  const log = ok => $('#rl', root).insertAdjacentHTML('beforeend', `<i class="${ok ? 'ok' : 'ko'}">${p.rating}</i>`);
+  const sv = new Solver(bd, { ready(me) { $('#say', root).innerHTML = `<div><p>${me === 'w' ? 'Muove il Bianco' : 'Muove il Nero'}</p></div>`; }, bad() { log(false); err++; st(); S.puz.seen[p.id] = 0; mark('p'); if (err >= 3) return end(); setTimeout(next, 500); }, solved(ok) { if (sv.failed) return; n++; r += n < 10 ? 45 : 32; log(true); st(); S.puz.seen[p.id] = 1; mark('p'); setTimeout(next, 260); } });
+  const get = () => nextPuzzle({ rating: r, skip, seen: {} }).then(x => { if (x) skip.add(x.id); return x; });
+  async function next() { if (dead || over) return; try { p = await (q.shift() || get()); } catch { $('#say', root).innerHTML = '<div><p class="err">Connessione assente: non riesco a caricare i problemi.</p></div>'; over = true; return; } if (dead || over) return; if (!p) return end(); sv.load(p); q.push(get()); if (left && !tick) { let t0 = performance.now(); tick = setInterval(() => { const z = performance.now(); left -= z - t0; t0 = z; $('#rt', root).textContent = fmtClock(left); if (left <= 0) end(); }, 100); } }
+  async function end() { if (over) return; over = true; clearInterval(tick); sv.tk = null; bd.color = null; const rec = n > S.rush[kind]; if (rec) S.rush[kind] = n; save('base'); sound(rec ? 'vittoria' : 'fine'); await sleep(500); if (dead) return; const v = await dialog(rec ? 'Nuovo record!' : 'Corsa finita', `<div class="res win"><b class="num">${n}</b></div><p class="ctr">${n === 1 ? 'problema risolto' : 'problemi risolti'}. Record: ${S.rush[kind]}</p>`, [['Ancora', 1, 'pri'], ['Torna ai problemi', 0]]); if (v === 1) go('corsa', kind); else if (v === 0) go('problemi'); }
+  st(); next(); return () => { dead = true; over = true; clearInterval(tick); sv.tk = null; };
+}

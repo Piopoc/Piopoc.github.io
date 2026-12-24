@@ -46,7 +46,7 @@ function profile(root) {
   <h2>Ultime dodici settimane</h2><div class="heat">${days.map(([k, n]) => `<i title="${k}" class="h${n ? Math.min(4, 1 + Math.floor(n / 8)) : 0}"></i>`).join('')}</div>
   <h2>Tutte le partite</h2><div class="list">${gs.slice(0, 100).map(gameRow).join('') || '<p class="note">Vuoto.</p>'}</div>
   <h2>Dati</h2><p class="note">I progressi sono ${esc(S.sync ? 'su tutti i dispositivi collegati' : syncState)}.</p><div class="btns wrap"><button class="btn" data-a="exp">${ic('copia')} Copia un backup</button><button class="btn" data-a="imp">Ripristina</button><button class="btn" data-a="elo">Azzera i punteggi</button><button class="btn dan" data-a="del">Azzera tutto</button></div>
-  <p class="note cred">Motore: Stockfish 19 Lite, adattato al browser da Nathan Rugg (GPLv3, <a href="https://github.com/nmrugg/stockfish.js">codice sorgente</a>). Regole: chess.js (BSD-2). Rete: MQTT.js (MIT). Problemi e nomi delle aperture: Lichess (CC0). Volti: Open Peeps di Pablo Stanley (CC0). Pezzi: Colin Burnett e Armando H. Marroquin (GPLv2+), Alexis Luengas (Apache 2.0), Maurizio Monge (MIT), RhosGFX (CC0), neverRare (CC BY 4.0).</p></div>`;
+  <p class="note cred">Motore: Stockfish 19 Lite, adattato al browser da Nathan Rugg (GPLv3, <a href="https://github.com/nmrugg/stockfish.js">codice sorgente</a>). Regole: chess.js (BSD-2). Rete: MQTT.js (MIT). Problemi e nomi delle aperture: Lichess (CC0). Volti: <a href="https://personas.draftbit.com/">Personas</a> di Draftbit, ricolorati (<a href="https://creativecommons.org/licenses/by/4.0/deed.it">CC BY 4.0</a>). Pezzi: Colin Burnett e Armando H. Marroquin (GPLv2+), Alexis Luengas (Apache 2.0), Maurizio Monge (MIT), RhosGFX (CC0), neverRare (CC BY 4.0).</p></div>`;
   root.onclick = async e => {
     const r = e.target.closest('[data-g]'); if (r) return go('analisi', r.dataset.g); const s = e.target.closest('[data-s]'); if (s) return azioneSync(s.dataset.s); const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; if (a === 'pro') return go('progressi'); if (a === 'volto') return go('volto'); if (a === 'look') go('aspetto');
     if (a === 'name') { let v = set().name; const p = dialog('Come ti chiami?', `<input id="nm" maxlength="20" value="${esc(v)}">`, [['Salva', 1, 'pri'], ['Annulla', 0]]); $('#nm').oninput = x => v = x.target.value; $('#nm').focus(); if (await p) { setting('name', v.trim()); render(); } }
@@ -62,15 +62,15 @@ function profile(root) {
 // Le scelte sul volto sono salvate a ogni tocco: si torna indietro e basta.
 let scheda = 'testa';
 function voltoView(root) {
-  let o = leggiVolto(set().av || BASE); const NC = { pelle: 'Pelle', capelli: 'Capelli', maglia: 'Maglia', sfondo: 'Sfondo' }, TB = [['testa', 'Capelli'], ['viso', 'Viso'], ['barba', 'Barba'], ['extra', 'Extra'], ['colori', 'Colori']];
+  let o = leggiVolto(set().av || BASE); const NC = { pelle: 'Pelle', capelli: 'Capelli', maglia: 'Vestito', sfondo: 'Sfondo', occhi: 'Occhi', bocca: 'Bocca', naso: 'Naso', testa: 'Taglio', barba: 'Barba', abito: 'Vestito', extra: 'Accessori' }, TB = [['testa', 'Capelli'], ['viso', 'Viso'], ['barba', 'Barba'], ['stile', 'Stile'], ['colori', 'Colori']], GR = { testa: ['testa'], viso: ['occhi', 'bocca', 'naso'], barba: ['barba'], stile: ['abito', 'extra'] };
   root.innerHTML = `<div class="page nar vv"><div class="vtop"><div class="vbig"></div><button class="btn" data-caso>${ic('dadi')} A caso</button></div>${seg('sk', TB, scheda)}<div id="vg"></div></div>`;
   const grande = () => { $('.vbig', root).innerHTML = volto(o); }, griglia = () => {
     $('#vg', root).innerHTML = scheda === 'colori' ? Object.entries(COL).map(([k, L]) => `<h3>${NC[k]}</h3><div class="vc">${L.map((c, i) => `<button data-p="${k}" data-v="${i}" aria-label="${NC[k]} ${i + 1}" aria-pressed="${o[k] === i}" style="background:${c}"></button>`).join('')}</div>`).join('')
-      : `<div class="vg">${SCELTE[scheda].map((v, i) => `<button data-p="${scheda}" data-v="${v}" aria-label="${v ? TB.find(t => t[0] === scheda)[1] + ' ' + (i + 1) : 'Niente'}" aria-pressed="${o[scheda] === v}">${volto({ ...o, [scheda]: v })}</button>`).join('')}</div>`; };
+      : GR[scheda].map((k, j, L) => `${L.length > 1 ? `<h3>${NC[k]}</h3>` : ''}<div class="vg">${SCELTE[k].map((v, i) => `<button data-p="${k}" data-v="${v}" aria-label="${v ? NC[k] + ' ' + (i + 1) : 'Niente'}" aria-pressed="${o[k] === v}">${volto({ ...o, [k]: v })}</button>`).join('')}</div>`).join(''); };
   const cambia = () => { setting('av', scriviVolto(o)); grande(); }; grande(); griglia();
   onSeg(root, (k, v) => { scheda = v; griglia(); });
   root.onclick = e => {
-    if (e.target.closest('[data-caso]')) { const c = a => a[Math.floor(Math.random() * a.length)], r = Math.random; o = Object.fromEntries(Object.entries(SCELTE).map(([k, a]) => [k, c(a)])); if (r() < .6) o.barba = ''; if (r() < .5) o.extra = ''; cambia(); return griglia(); }
+    if (e.target.closest('[data-caso]')) { const c = a => a[Math.floor(Math.random() * a.length)], r = Math.random; o = Object.fromEntries(Object.entries(SCELTE).map(([k, a]) => [k, c(a)])); if (r() < .6) o.barba = ''; if (r() < .7) o.extra = ''; if (o.bocca === 'pacifier' || r() < .3) o.bocca = 'smile'; cambia(); return griglia(); }
     const b = e.target.closest('[data-p]'); if (!b) return; const k = b.dataset.p; o = { ...o, [k]: COL[k] ? +b.dataset.v : b.dataset.v }; cambia(); $$(`[data-p="${k}"]`, root).forEach(x => x.setAttribute('aria-pressed', x === b));
   };
 }

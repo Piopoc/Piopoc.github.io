@@ -4,7 +4,8 @@ import { S, set, save, mark, addGame } from './state.js';
 import { Board, moveSound } from './board.js';
 import { BOTS, GRP, MOTORE, botById, avatar, botMove } from './bots.js';
 import { search } from './engine.js';
-import { classify, explain, CLS, motifs, firstSan } from './coach.js';
+import { classify, explain, CLS, motifs, firstSan, piani } from './coach.js';
+import { leggi, zitto } from './voce.js';
 import { ic, dialog, seg, onSeg, evalBar, captured, pbar, myAv, myName, strip, keepSeen, toast } from './ui.js';
 import { sound } from './sound.js';
 import { go } from './router.js';
@@ -60,7 +61,7 @@ export function gameView(root) {
   root.innerHTML = `<div class="stage game"><div class="col">${pbar(avatar(bot), bot.name, bot.elo, 'opp')}<div id="ev"></div><div class="bw ${blind ? 'blind' : ''}"></div>${pbar(myAv(), myName(), S.cpu?.n ? Math.round(S.cpu.r) : '', 'mee')}</div>
   <div class="side"><div class="strip" id="strip"></div><div class="say" id="say" aria-live="polite"></div><div class="tools"><button data-t="menu">${ic('altro')}<span>Opzioni</span></button>${free ? `<button data-t="hint">${ic('idea')}<span>Aiuto</span></button><button data-t="undo">${ic('annulla')}<span>Ritira</span></button>` : `<button data-t="draw">${ic('patta')}<span>Patta</span></button><button data-t="resign">${ic('resa')}<span>Resa</span></button>`}<button data-t="prev" aria-label="Mossa precedente">${ic('indietro')}<span>Indietro</span></button><button data-t="next" aria-label="Mossa successiva">${ic('avanti')}<span>Avanti</span></button></div></div></div>`;
   const bd = new Board($('.bw', root), { flip: me === 'b', color: me, premove: true, onMove: u => user(u) }), eb = assist && set().evalbar ? evalBar() : null; if (eb) { $('#ev', root).append(eb.el); eb.set({ cp: 0 }, me === 'b'); }
-  const say = (t, cls = '', extra = '') => { $('#say', root).className = 'say ' + cls; $('#say', root).innerHTML = `<div class="sv">${avatar(bot)}</div><div><p>${t}</p>${extra}</div>`; };
+  const say = (t, cls = '', extra = '') => { $('#say', root).className = 'say ' + cls; $('#say', root).innerHTML = `<div class="sv">${avatar(bot)}</div><div><p>${t}</p>${extra}</div>`; if (assist && set().voce) leggi(t); };
   const at = n => { const x = load(g.start); let m; g.moves.slice(0, n).forEach(s => m = x.move(s)); return [x, m]; };
   function draw(anim = true) {
     const [x, m] = at(view), live = view === g.moves.length; bd.color = live && !over ? me : null; bd.set(x.fen(), { anim, last: m && [m.from, m.to] });
@@ -115,7 +116,7 @@ export function gameView(root) {
     let d = null; if (g.mode === 'sfida' && ['classica', 'cieca', '960'].includes(g.variant)) { const p = S.cpu ||= { r: 800, n: 0 }, ex = 1 / (1 + 10 ** ((bot.elo - p.r) / 400)), k = p.n < 10 ? 80 : 28; d = Math.round(k * ((won ? 1 : drawn ? .5 : 0) - ex)); p.r = Math.max(100, p.r + d); p.n++; }
     const { help, ...rec } = g; S.cur = null; addGame({ ...rec }); mark('g'); if (won) mark('w');
     say(won ? pick(['Ben giocato.', 'Complimenti, meritata.', 'Questa la voglio rivedere.']) : drawn ? 'Patta. Ci riproviamo?' : pick(['Bella partita. Guarda dove è girata.', 'Alla prossima andrà meglio.', "Analizzala: c'è da imparare."]), '', `<div class="btns"><button class="btn sm pri" data-t="review">Analizza</button><button class="btn sm" data-t="again">Rivincita</button></div>`);
-    await sleep(700); if (dead) return;
+    await sleep(res.why === 'matto' ? 1400 : 700); if (dead) return;
     const v = await dialog(won ? 'Hai vinto!' : drawn ? 'Patta' : 'Hai perso', `<div class="res ${won ? 'win' : drawn ? '' : 'lose'}"><div class="rv">${myAv()}<b>${won ? 1 : drawn ? '½' : 0}</b></div><span>–</span><div class="rv"><b>${won ? 0 : drawn ? '½' : 1}</b>${avatar(bot)}</div></div><p class="ctr">Per ${WHY[res.why]}${d != null ? `. Punteggio ${Math.round(S.cpu.r)} (${d >= 0 ? '+' : ''}${d})` : ''}</p>`, [['Analizza la partita', 'review', 'pri'], ['Rivincita', 'again'], ['Nuovo avversario', 'new'], ['Guarda la posizione', null, 'ghost']], 'end');
     if (v) act(v);
   }
@@ -131,7 +132,7 @@ export function gameView(root) {
     }
     if (t === 'hint') {
       if (c.turn() !== me || thinking) return; const f = c.fen(); say('Vediamo…'); const r = await evalAt(f, 13); if (dead || c.fen() !== f || !r?.best) return; g.help++; const n = bd.hint === f ? 2 : 1; bd.hint = f;
-      const mo = motifs(f, r.best); if (n === 1) { bd.mark([[r.best.slice(0, 2), 'h']]); say(`Guarda questo pezzo${mo.length ? `: una sua mossa ${esc(mo[0])}` : ''}.`, '', `<div class="btns"><button class="btn sm" data-t="hint">Mostra la mossa</button></div>`); } else { bd.mark([]); bd.arrows([[r.best, 'g']]); say(`${firstSan(f, [r.best])}${mo.length ? ': ' + esc(mo.slice(0, 2).join(' e ')) : ''}.`); } return;
+      const mo = motifs(f, r.best); if (n === 1) { bd.mark([[r.best.slice(0, 2), 'h']]); say(`Guarda questo pezzo${mo.length ? `: una sua mossa ${esc(mo[0])}` : ''}. ${esc(piani(f, me)[0][0])}`, '', `<div class="btns"><button class="btn sm" data-t="hint">Mostra la mossa</button></div>`); } else { bd.mark([]); bd.arrows([[r.best, 'g']]); say(`${firstSan(f, [r.best])}${mo.length ? ': ' + esc(mo.slice(0, 2).join(' e ')) : ''}.`); } return;
     }
     if (t === 'resign') { if (await dialog('Abbandoni la partita?', '', [['Abbandona', true, 'dan'], ['Continua a giocare', false]])) end({ win: cpu, why: 'resa' }); return; }
     if (t === 'draw') { if (g.moves.length < 30) return say('È presto per la patta. Giochiamo ancora un po\'.'); if (thinking) return; const r = await evalAt(c.fen()); if (!r || over || dead) return; const w = winPct(r.lines[0]), mine = cpu === 'w' ? w : 100 - w; return mine <= 52 ? end({ win: null, why: 'accordo' }) : say('No, grazie: sto meglio io.'); }
@@ -145,5 +146,5 @@ export function gameView(root) {
   const key = e => { if (e.target.closest('input,select,textarea') || $('.dlg')) return; if (e.key === 'ArrowLeft') act('prev'); if (e.key === 'ArrowRight') act('next'); };
   root.addEventListener('click', click); addEventListener('keydown', key);
   draw(false); say(g.moves.length > g.pre ? 'Riprendiamo da dove eravamo.' : esc(bot.hi)); const r0 = check(); if (r0) end(r0); else if (c.turn() === cpu) setTimeout(cpuTurn, 500); else if (assist) evalAt(c.fen());
-  return () => { dead = true; thinking?.cancel?.(); clearInterval(tick); removeEventListener('keydown', key); root.removeEventListener('click', click); save('base'); };
+  return () => { dead = true; zitto(); thinking?.cancel?.(); clearInterval(tick); removeEventListener('keydown', key); root.removeEventListener('click', click); save('base'); };
 }

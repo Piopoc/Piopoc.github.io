@@ -7,6 +7,7 @@ import { motifs, firstSan } from './coach.js';
 import { ic, dialog, toast, spark, seg } from './ui.js';
 import { sound } from './sound.js';
 import { setFree } from './analysis.js';
+import { esito, ripassa, daRipassare } from './mentore.js';
 import { go } from './router.js';
 
 export const TH = {
@@ -56,12 +57,12 @@ export function rate(p, ok) {
   const z = S.puz, ex = 1 / (1 + 10 ** ((p.rating - z.rating) / 400)), k = 14 + z.rd / 350 * 70, d = Math.round(k * ((ok ? 1 : 0) - ex)); z.rating = Math.max(200, z.rating + d); z.rd = Math.max(45, z.rd * .94); z.n++; if (ok) { z.ok++; z.streak++; } else z.streak = 0; z.best = Math.max(z.best, z.rating); z.hist = [...z.hist, z.rating].slice(-80); z.seen[p.id] = ok ? 1 : 0; mark('p'); return d;
 }
 export function puzzleHub(root) {
-  const z = S.puz, d = today(), e = S.errs.filter(x => x.ok < 2).length;
+  const z = S.puz, d = today(), e = daRipassare().length;
   root.innerHTML = `<div class="page"><section class="hero puz"><div><h1>Problemi</h1><p>Il tuo punteggio</p><b class="num">${Math.round(z.rating)}</b><p class="s">${plural(z.n, 'risolto o tentato', 'risolti o tentati')}, ${z.n ? Math.round(z.ok / z.n * 100) : 0}% giusti al primo colpo</p><button class="btn big pri" data-go="classificati">${ic('gioca')} Risolvi</button></div>${spark(z.hist)}</section>
-  <div class="tiles"><button class="tile a" data-go="giorno">${ic('giorno')}<b>Problema del giorno</b><small>${S.daily[d] ? 'Risolto. Puoi fare quelli passati' : 'Più tutti quelli passati'}</small></button><button class="tile b" data-go="corsa">${ic('corsa')}<b>Corsa</b><small>Record: ${S.rush.m3} in 3 min, ${S.rush.m5} in 5, ${S.rush.surv} sopravvivenza</small></button><button class="tile c" data-go="errori">${ic('errori')}<b>I tuoi errori</b><small>${e ? plural(e, 'posizione presa', 'posizioni prese') + ' dalle tue partite' : 'Analizza una partita per crearli'}</small></button></div>
+  <div class="tiles"><button class="tile a" data-go="giorno">${ic('giorno')}<b>Problema del giorno</b><small>${S.daily[d] ? 'Risolto. Puoi fare quelli passati' : 'Più tutti quelli passati'}</small></button><button class="tile b" data-go="corsa">${ic('corsa')}<b>Corsa</b><small>Record: ${S.rush.m3} in 3 min, ${S.rush.m5} in 5, ${S.rush.surv} sopravvivenza</small></button><button class="tile c" data-go="errori">${ic('errori')}<b>I tuoi errori</b><small>${e ? plural(e, 'posizione', 'posizioni') + ' da ripassare oggi' : S.errs.length ? 'Per oggi sei a posto' : 'Gioca una partita per crearli'}</small></button></div>
   <h2>Per tema</h2>${GR.map(([t, k]) => `<h3>${t}</h3><div class="chips">${k.map(x => `<button data-go="tema-${x}">${TH[x]}</button>`).join('')}</div>`).join('')}<p class="note">Oltre 42.000 problemi presi dal database aperto di Lichess (CC0). Li fai quando vuoi, quanti ne vuoi.</p></div>`;
   root.onclick = async ev => {
-    const b = ev.target.closest('[data-go]')?.dataset.go; if (!b) return; if (b === 'giorno') return go('calendario'); if (b === 'errori' && !S.errs.length) return toast('Prima analizza una partita: gli errori finiscono qui');
+    const b = ev.target.closest('[data-go]')?.dataset.go; if (!b) return; if (b === 'giorno') return go('calendario'); if (b === 'errori' && !S.errs.length) return toast('Gioca una partita: gli errori finiscono qui');
     if (b === 'corsa') { const v = await dialog('Corsa', `<p>Più ne risolvi, più diventano difficili. Tre errori e finisce.</p><div class="menu"><button data-v="m3">${ic('tempo')} 3 minuti</button><button data-v="m5">${ic('tempo')} 5 minuti</button><button data-v="surv">${ic('fuoco')} Sopravvivenza, senza tempo</button></div>`); if (v) go('corsa', v); return; } go('problema', b);
   };
 }
@@ -74,11 +75,11 @@ export function calendarView(root) {
   root.onclick = e => { const m = e.target.closest('[data-m]'); if (m) { d.setMonth(d.getMonth() + +m.dataset.m); return draw(); } const b = e.target.closest('[data-d]'); if (b) go('problema', 'giorno-' + b.dataset.d); };
 }
 export function puzzleView(root, mode) {
-  const theme = mode.startsWith('tema-') ? mode.slice(5) : null, day = mode.startsWith('giorno-') ? mode.slice(7) : null, own = mode === 'errori', rated = mode === 'classificati'; let dead = false, p, scored, ownQ = own ? S.errs.filter(x => x.ok < 2).sort((a, b) => a.ok - b.ok) : [], qi = 0;
+  const theme = mode.startsWith('tema-') ? mode.slice(5) : null, day = mode.startsWith('giorno-') ? mode.slice(7) : null, own = mode === 'errori', rated = mode === 'classificati'; let dead = false, p, scored, ownQ = own ? daRipassare().sort((a, b) => a.ok - b.ok) : [], qi = 0;
   root.innerHTML = `<div class="stage"><div class="col"><div class="turnbar" id="tb"></div><div class="bw"></div></div><div class="side"><div class="say" id="say" aria-live="polite"></div><div class="tools" id="tl"></div></div></div>`;
   const bd = new Board($('.bw', root), {}), say = (cls, t, x = '') => { $('#say', root).className = 'say ' + cls; $('#say', root).innerHTML = `<div><p>${t}</p>${x}</div>`; };
   const tools = done => $('#tl', root).innerHTML = done ? `<button data-t="ana">${ic('analisi')}<span>Analizza</span></button><button data-t="again">${ic('annulla')}<span>Rifai</span></button><button data-t="next" class="pri">${ic('avanti')}<span>${day ? 'Calendario' : 'Prossimo'}</span></button>` : `<button data-t="hint">${ic('idea')}<span>Aiuto</span></button><button data-t="sol">${ic('ok')}<span>Soluzione</span></button><button data-t="next">${ic('avanti')}<span>Salta</span></button>`;
-  const score = ok => { if (scored) return null; scored = true; if (own) { const x = S.errs.find(e => e.id === p.id); if (x) x.ok = ok ? x.ok + 1 : 0; mark('p'); return null; } if (day) { if (ok) S.daily[day] = 1; S.puz.seen[p.id] = ok ? 1 : 0; mark('p'); return null; } const d = rated ? rate(p, ok) : (S.puz.seen[p.id] = ok ? 1 : 0, mark('p'), null); save('base'); return d; };
+  const score = ok => { if (scored) return null; scored = true; if (own) { const x = S.errs.find(e => e.id === p.id); if (x) ripassa(x, ok); mark('p'); return null; } esito(p.themes, ok ? 1 : 0); if (day) { if (ok) S.daily[day] = 1; S.puz.seen[p.id] = ok ? 1 : 0; mark('p'); return null; } const d = rated ? rate(p, ok) : (S.puz.seen[p.id] = ok ? 1 : 0, mark('p'), null); save('base'); return d; };
   const sv = new Solver(bd, {
     ready(me) { tools(false); $('#tb', root).innerHTML = `<i class="${me}"></i><b>${me === 'w' ? 'Muove il Bianco' : 'Muove il Nero'}</b><span>${rated ? `Punteggio ${Math.round(S.puz.rating)}` : theme ? TH[theme] : day ? new Date(day + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'long' }) : `Contro ${esc(p.vs)}`}</span>`; say('', own ? `Qui avevi giocato <b>${san(p.played)}</b>. Trova di meglio.` : 'Trova la mossa migliore.'); },
     good() { say('ok', pick(['Giusto, continua.', 'Bene. E adesso?', 'Esatto, non fermarti.'])); }, bad(x, first) { const d = first ? score(false) : null; say('ko', `<b>${san(x.san)}</b> non è la mossa giusta. Riprova.${d ? ` <em>${d}</em>` : ''}`); },
@@ -86,7 +87,7 @@ export function puzzleView(root, mode) {
   });
   async function next() {
     scored = false; say('', 'Carico il problema…'); try {
-      if (own) { if (!ownQ.length) { say('ok', 'Hai ripassato tutti i tuoi errori. Analizza altre partite per crearne di nuovi.'); $('#tl', root).innerHTML = ''; return; } const e = ownQ[qi++ % ownQ.length]; p = { ...e, own: true, moves: [e.sol] }; }
+      if (own) { if (!ownQ.length) { say('ok', 'Per oggi hai ripassato tutto. Gli errori tornano nei prossimi giorni, finché non li sai a memoria.'); $('#tl', root).innerHTML = ''; return; } if (qi >= ownQ.length) { ownQ = []; return next(); } const e = ownQ[qi++]; p = { ...e, own: true, moves: [e.sol] }; }
       else if (day) p = await dailyPuzzle(day); else p = await nextPuzzle({ rating: S.puz.rating + (rated ? Math.random() * 160 - 80 : 0), theme });
     } catch { if (!dead) say('ko', 'Non riesco a caricare i problemi. Controlla la connessione.', `<button class="btn sm pri" data-t="next">Riprova</button>`); return; } if (!dead) sv.load(p);
   }

@@ -4,11 +4,11 @@ const KEY = 'scacchi-v1';
 const blank = () => ({
   v: 1, settings: { ts: 0 },
   puz: { rating: 800, rd: 350, n: 0, ok: 0, streak: 0, best: 0, hist: [800], seen: {} },
-  rush: { m3: 0, m5: 0, surv: 0 }, daily: {}, lessons: {}, op: {}, games: [], days: {}, errs: [], cur: null, eg: {}, cpu: null, room: null, curTs: 0, sync: null,
+  rush: { m3: 0, m5: 0, surv: 0 }, daily: {}, lessons: {}, op: {}, games: [], days: {}, errs: [], cur: null, eg: {}, cpu: null, rs: { cpu: 0, puz: 0 }, room: null, curTs: 0, sync: null, th: {}, stat: [], plan: null,
 });
 export const DEF = {
   board: 'prugna', pieces: 'cburnett', app: 'auto', accent: 'corallo', sound: 'legno', volume: .6, coords: 'in', legal: true, last: true,
-  anim: 200, notation: 'it', evalbar: true, premove: true, autoq: false, confirm: false, name: '', depth: 'normale', arrows: true, sub: 'tutto',
+  anim: 200, notation: 'it', evalbar: true, premove: true, autoq: false, confirm: false, name: '', depth: 'normale', auto: true, voce: false, arrows: true, sub: 'tutto',
 };
 export let S = blank();
 try { const x = JSON.parse(localStorage.getItem(KEY)); if (x?.v) S = { ...S, ...x, puz: { ...S.puz, ...x.puz }, rush: { ...S.rush, ...x.rush } }; } catch { }
@@ -22,6 +22,11 @@ export function save(...parts) {
   parts.forEach(p => dirty.add(p)); if (remote) { clearTimeout(timer); timer = setTimeout(flush, 1500); }
 }
 export function setting(k, v) { S.settings = { ...S.settings, [k]: v, ts: Date.now() }; save('base'); }
+/** Riparte da un nuovo punteggio. I problemi già visti restano segnati. */
+export function azzera(cosa, da) {
+  const t = Date.now(); S.rs = { cpu: 0, puz: 0, ...S.rs };
+  if (cosa !== 'puz') { S.cpu = { r: da, n: 0 }; S.rs.cpu = t; } if (cosa !== 'cpu') { S.puz = { ...S.puz, rating: da, rd: 350, n: 0, ok: 0, streak: 0, best: 0, hist: [da] }; S.rs.puz = t; } save('base');
+}
 export function mark(k, n = 1) { const d = S.days[today()] ||= {}; d[k] = (d[k] || 0) + n; save('base'); }
 export function streakDays() {
   let n = 0; const d = new Date(); if (!S.days[today(d)]) d.setDate(d.getDate() - 1);
@@ -29,7 +34,7 @@ export function streakDays() {
 }
 
 const plain = x => JSON.parse(JSON.stringify(x));
-export const base = () => plain({ v: 1, settings: S.settings, rush: S.rush, daily: S.daily, lessons: S.lessons, op: S.op, days: S.days, eg: S.eg, cpu: S.cpu || null, errs: S.errs, puz: { ...S.puz, seen: Object.entries(S.puz.seen).map(([k, v]) => k + (v ? '1' : '0')).sort().join(' ') } });
+export const base = () => plain({ v: 1, settings: S.settings, rush: S.rush, daily: S.daily, lessons: S.lessons, op: S.op, days: S.days, eg: S.eg, cpu: S.cpu || null, rs: S.rs || { cpu: 0, puz: 0 }, th: S.th || {}, stat: S.stat || [], plan: S.plan || null, errs: S.errs, puz: { ...S.puz, seen: Object.entries(S.puz.seen).map(([k, v]) => k + (v ? '1' : '0')).sort().join(' ') } });
 let busy = false;
 async function flush() {
   if (!remote || busy) return; busy = true;
@@ -48,16 +53,21 @@ async function flush() {
 export function merge(r) {
   if ((r.settings?.ts || 0) > (S.settings.ts || 0)) S.settings = { ...r.settings };
   const seen = {}; for (const t of (r.puz?.seen || '').split(' ')) if (t) seen[t.slice(0, -1)] = +t.at(-1);
-  const newer = (r.puz?.n || 0) > S.puz.n ? { ...r.puz } : S.puz;
-  S.puz = { ...S.puz, ...newer, best: Math.max(S.puz.best, r.puz?.best || 0), seen: { ...seen, ...S.puz.seen } };
+  // Un punteggio azzerato vince su quello di prima, anche se l'altro dispositivo ha giocato di più.
+  const rs = S.rs ||= { cpu: 0, puz: 0 }, ro = r.rs || {}, dopo = k => (ro[k] || 0) - (rs[k] || 0), dp = dopo('puz'), dc = dopo('cpu'); if (dp > 0) rs.puz = ro.puz; if (dc > 0) rs.cpu = ro.cpu;
+  const newer = dp > 0 ? { ...r.puz } : dp < 0 ? S.puz : (r.puz?.n || 0) > S.puz.n ? { ...r.puz } : S.puz;
+  S.puz = { ...S.puz, ...newer, best: dp > 0 ? r.puz.best || 0 : dp < 0 ? S.puz.best : Math.max(S.puz.best, r.puz?.best || 0), seen: { ...seen, ...S.puz.seen } };
   for (const k in r.rush || {}) S.rush[k] = Math.max(S.rush[k] || 0, r.rush[k]);
   for (const k in r.daily || {}) S.daily[k] ||= r.daily[k];
   for (const k in r.lessons || {}) if (!S.lessons[k] || r.lessons[k].step > S.lessons[k].step || (r.lessons[k].done || 0) > (S.lessons[k].done || 0)) S.lessons[k] = { ...r.lessons[k] };
   for (const k in r.op || {}) if (!S.op[k] || r.op[k].ts > S.op[k].ts) S.op[k] = { ...r.op[k] };
   for (const k in r.eg || {}) S.eg[k] = Math.max(S.eg[k] || 0, r.eg[k] || 0);
-  if ((r.cpu?.n || 0) > (S.cpu?.n || 0)) S.cpu = { ...r.cpu };
+  if (dc > 0) S.cpu = r.cpu ? { ...r.cpu } : null; else if (!dc && (r.cpu?.n || 0) > (S.cpu?.n || 0)) S.cpu = { ...r.cpu };
   for (const d in r.days || {}) { const a = S.days[d] ||= {}; for (const k in r.days[d]) a[k] = Math.max(a[k] || 0, r.days[d][k]); }
-  const ids = new Set(S.errs.map(x => x.id)); for (const e of r.errs || []) { if (!ids.has(e.id)) S.errs.push({ ...e }); else { const m = S.errs.find(x => x.id === e.id); m.ok = Math.max(m.ok || 0, e.ok || 0); } }
+  S.th ||= {}; for (const k in r.th || {}) if (Array.isArray(r.th[k]) && r.th[k][0] > (S.th[k]?.[0] || 0)) S.th[k] = [...r.th[k]];
+  if (Array.isArray(r.stat)) { const h = new Set((S.stat ||= []).map(x => x.id)); S.stat = [...S.stat, ...r.stat.filter(x => x?.id && x.c && !h.has(x.id))].sort((a, b) => b.t - a.t || (a.id < b.id ? -1 : 1)).slice(0, 300); }
+  if (r.plan?.it && (!S.plan || r.plan.d > S.plan.d || r.plan.d === S.plan.d && r.plan.i > S.plan.i)) S.plan = { ...r.plan, it: r.plan.it.map(x => ({ ...x })) };
+  const ids = new Set(S.errs.map(x => x.id)); for (const e of r.errs || []) { if (!ids.has(e.id)) S.errs.push({ ...e }); else { const m = S.errs.find(x => x.id === e.id); if ((e.due || '') > (m.due || '')) { m.ok = e.ok; m.due = e.due; } } }
   S.errs = S.errs.sort((a, b) => (b.ts || 0) - (a.ts || 0) || (a.id < b.id ? -1 : 1)).slice(0, 200);
 }
 export async function connect(onChange) {

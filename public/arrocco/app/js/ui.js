@@ -1,4 +1,5 @@
 // Pezzi di interfaccia condivisi: icone, finestre, avvisi, barre.
+import { volto, BASE } from './volti.js';
 import { h, $, esc, san, fmtEval, winPct, VAL, material, fmtClock } from './util.js';
 import { set } from './state.js';
 const P = {
@@ -6,7 +7,7 @@ const P = {
   analisi: 'M4 19h16M6 15l4-5 3.500 3L19 6M15 6h4v4', profilo: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20c.500-4 3.500-6 7.500-6s7 2 7.500 6', indietro: 'M14.500 5 8 12l6.500 7', avanti: 'M9.500 5 16 12l-6.500 7', inizio: 'M6 5v14M17 5l-7 7 7 7', fine: 'M18 5v14M7 5l7 7-7 7',
   opzioni: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 4.500v5M8 14.500v5', gira: 'M7 4v13m0 0-3-3m3 3 3-3M17 20V7m0 0-3 3m3-3 3 3', idea: 'M9.500 17h5M10 20h4M12 3.500a6 6 0 0 0-3.500 10.800V17h7v-2.700A6 6 0 0 0 12 3.500z', annulla: 'M8 5 4 9l4 4M4 9h9.500a5 5 0 0 1 0 10H8', resa: 'M6 21V4h11l-2.500 4L17 12H6', patta: 'M5 9h14M5 15h14', altro: 'M5 12h.01M12 12h.01M19 12h.01',
   gioca: 'M8 5.500v13l10.500-6.500z', ok: 'M5 12.500 10 17.500 19 7', no: 'M6 6l12 12M18 6 6 18', stella: 'M12 4l2.500 5.200 5.500.800-4 4 1 5.700-5-2.700-5 2.700 1-5.700-4-4 5.500-.800z', tempo: 'M12 7.500V13l3.500 2M12 21a8.500 8.500 0 1 0 0-17 8.500 8.500 0 0 0 0 17zM9.500 2h5', cerca: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16.200 16.200 20.500 20.500', fuoco: 'M12 3c1 4 5.500 5.500 5.500 11a5.500 5.500 0 0 1-11 0c0-2 1-3.500 2-4.500.300 1.500 1 2 1.800 2.500C10 9 10.500 6 12 3z',
-  aspetto: 'M12 4a8 8 0 1 0 0 16c1.500 0 2-1 1.500-2-.700-1.500.300-3 2-3H18a2 2 0 0 0 2-2.200C19.600 8 16 4 12 4zM8 11h.01M11 8h.01M15.500 9h.01', cestino: 'M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13', copia: 'M9 9h10v11H9zM5 15V4h10', corsa: 'M13 3 5 13.500h6L10 21l8.500-11H12z', errori: 'M12 8v5M12 16.500h.01M12 3.500 21 20H3z', giorno: 'M5 6h14v14H5zM5 10h14M9 3.500V7M15 3.500V7', finali: 'M9 20h6M12 20v-7M9.500 13h5M12 13c-3-1-4-3-4-5l4 1.500L16 8c0 2-1 4-4 5zM12 6V3M10.500 4.500h3', posizione: 'M4 4h16v16H4zM4 12h16M12 4v16',
+  aspetto: 'M12 4a8 8 0 1 0 0 16c1.500 0 2-1 1.500-2-.700-1.500.300-3 2-3H18a2 2 0 0 0 2-2.200C19.600 8 16 4 12 4zM8 11h.01M11 8h.01M15.500 9h.01', cestino: 'M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13', copia: 'M9 9h10v11H9zM5 15V4h10', voce: 'M4 10v4h4l5 4V6L8 10zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11', grafico: 'M5 19V11M12 19V5M19 19v-6', dadi: 'M5 5h14v14H5zM9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01', corsa: 'M13 3 5 13.500h6L10 21l8.500-11H12z', errori: 'M12 8v5M12 16.500h.01M12 3.500 21 20H3z', giorno: 'M5 6h14v14H5zM5 10h14M9 3.500V7M15 3.500V7', finali: 'M9 20h6M12 20v-7M9.500 13h5M12 13c-3-1-4-3-4-5l4 1.500L16 8c0 2-1 4-4 5zM12 6V3M10.500 4.500h3', posizione: 'M4 4h16v16H4zM4 12h16M12 4v16',
 };
 export const ic = (k, c = '') => `<svg viewBox="0 0 24 24" class="ic ${c}" aria-hidden="true"><path d="${P[k] || ''}"/></svg>`;
 export const md = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
@@ -35,7 +36,7 @@ export function captured(c, col) {
   const d = col === 'w' ? diff : -diff; return s + (d > 0 ? `<em>+${d}</em>` : '');
 }
 export const pbar = (av, name, sub, id) => `<div class="pbar" id="${id}"><div class="pav">${av}</div><div class="pn"><b>${esc(name)}</b> <small>${sub}</small><div class="cap"></div></div><div class="clk" hidden></div></div>`;
-export const myAv = () => `<svg viewBox="0 0 64 64" class="av"><rect width="64" height="64" fill="var(--acc)"/><path d="M20 49h26c0-6-3-9-3-15 0-9-6-16-15-17l-2-4-3 5c-4 3-7 9-8 15l4 4 7-3c2 0 3-1 4-2 0 7-9 8-10 17z" fill="var(--on-acc)"/></svg>`;
+export const myAv = () => volto(set().av || BASE);
 export const myName = () => set().name || 'Tu';
 /** Striscia di mosse orizzontale. */
 export function strip(moves, cur, first = 1, blackFirst = false) {

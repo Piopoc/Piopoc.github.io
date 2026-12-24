@@ -27,7 +27,7 @@ export class Board {
   /** o: {fen, flip, color:'w'|'b'|'both'|null, onMove(uci, move), free:bool} */
   constructor(host, o = {}) {
     this.o = o; this.flip = !!o.flip; this.color = o.color ?? null; this.pcs = []; this.arr = []; this.marks = []; this.pre = null;
-    this.el = h(`<div class="board" role="application" aria-label="Scacchiera"><div class="hl"></div><div class="crd" aria-hidden="true"></div><div class="pcs"></div><svg class="arr" viewBox="0 0 800 800" aria-hidden="true"></svg><div class="dots"></div></div>`);
+    this.el = h(`<div class="board" role="application" aria-label="Scacchiera"><div class="hl"></div><div class="crd" aria-hidden="true"></div><div class="onde"></div><div class="pcs"></div><svg class="arr" viewBox="0 0 800 800" aria-hidden="true"></svg><div class="dots"></div></div>`);
     host.append(this.el); this.L = k => $('.' + k, this.el);
     this.el.addEventListener('pointerdown', e => this.down(e)); this.el.addEventListener('pointermove', e => this.move(e));
     this.el.addEventListener('pointerup', e => this.up(e)); this.el.addEventListener('pointercancel', () => this.drop());
@@ -39,7 +39,7 @@ export class Board {
     const r = this.el.getBoundingClientRect(); let x = Math.floor((e.clientX - r.left) / r.width * 8), y = Math.floor((e.clientY - r.top) / r.height * 8);
     if (x < 0 || y < 0 || x > 7 || y > 7) return null; if (this.flip) { x = 7 - x; y = 7 - y; } return F[x] + (8 - y);
   }
-  place(p) { const [x, y] = this.xy(p.sq); p.el.style.transform = `translate(${x * 100}%,${y * 100}%)`; }
+  place(p) { const [x, y] = this.xy(p.sq); p.el.style.transform = `translate(${x * 100}%,${y * 100}%)${p.giu ? ' rotate(78deg)' : ''}`; }
   set(fen, { anim = true, last = null, quiet = false } = {}) {
     this.fen = fen; this.c = load(fen); this.last = last; this.sel = null;
     const want = []; for (const row of this.c.board()) for (const p of row) if (p) want.push({ sq: p.square, k: p.color + p.type.toUpperCase() });
@@ -54,7 +54,19 @@ export class Board {
     }
     old.forEach(p => { if (ms) { p.el.classList.add('out'); setTimeout(() => p.el.remove(), ms); } else p.el.remove(); });
     this.pcs = keep; setTimeout(() => keep.forEach(p => p.el.classList.remove('mv')), ms + 30);
-    this.paint();
+    this.paint(); this.scacco(anim);
+  }
+  /** Lo scacco si vede: il re trema, chi dà scacco si illumina; col matto il re cade. */
+  scacco(anim) {
+    for (const p of this.pcs) if (p.giu) { p.giu = false; this.place(p); }
+    const k = this.c.isCheck() && this.c.findPiece({ type: 'k', color: this.c.turn() })[0]; if (!k) { this.sk = null; return; }
+    const nuovo = this.sk !== this.fen, re = this.pcs.find(p => p.sq === k), matto = this.c.isCheckmate(), an = set().anim, calmo = matchMedia('(prefers-reduced-motion:reduce)').matches; this.sk = this.fen; if (!re) return;
+    if (matto) { re.giu = true; this.place(re); } if (!anim || !nuovo || calmo) return;
+    const muovi = (p, f, o) => { const [x, y] = this.xy(p.sq), b = `translate(${x * 100}%,${y * 100}%)`; p.el.animate?.(f.map(([at, t]) => ({ offset: at, transform: `${b} ${t}` })), { delay: an, fill: matto && p === re ? 'backwards' : 'none', ...o }); };
+    const chi = this.c.attackers(k, this.c.turn() === 'w' ? 'b' : 'w'); this.L('onde').innerHTML = this.sqDiv(k, 'onda') + chi.map(q => this.sqDiv(q, 'onda da')).join('');
+    clearTimeout(this.to); this.to = setTimeout(() => { this.L('onde').innerHTML = ''; }, 1500 + an);
+    for (const p of this.pcs) if (chi.includes(p.sq)) muovi(p, [[0, 'scale(1)'], [.5, 'scale(1.16)'], [1, 'scale(1)']], { duration: 420 });
+    muovi(re, matto ? [[0, 'rotate(0deg)'], [.25, 'rotate(-10deg)'], [.8, 'rotate(84deg)'], [1, 'rotate(78deg)']] : [0, -11, 11, -9, 7, 0].map((g, i) => [i / 5, `rotate(${g}deg)`]), { duration: matto ? 750 : 520, easing: 'ease-in-out' });
   }
   setFlip(f) { if (f === this.flip) return; this.flip = f; this.el.style.setProperty('--an', '0ms'); this.pcs.forEach(p => this.place(p)); this.drawCoords(); this.paint(); this.drawArrows(); }
   drawCoords() {

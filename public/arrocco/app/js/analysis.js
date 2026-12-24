@@ -3,7 +3,10 @@ import { START, $, $$, h, esc, load, tryMove, san, uciOf, pvSan, fmtEval, winPct
 import { S, set, save, addGame } from './state.js';
 import { Board, moveSound, mini } from './board.js';
 import { search, engineInfo } from './engine.js';
-import { review, explain, CLS, BAD, firstSan, errorsToPuzzles } from './coach.js';
+import { review, explain, CLS, BAD, firstSan, categoria, piani, racconto } from './coach.js';
+import { archivia, CAT } from './mentore.js';
+import { leggi, zitto, haVoce } from './voce.js';
+import { ALL } from './lessons.js';
 import { ic, dialog, seg, evalBar, toast, keepSeen, md, onSeg } from './ui.js';
 import { resText, whyText, startGame, TC } from './play.js';
 import { sound } from './sound.js';
@@ -32,7 +35,7 @@ const pgn = (g, name) => { const c = load(g.start); let s = ''; if (g.start !== 
 export function analysisView(root, param) {
   const isFree = param === 'libera', g = isFree ? free : S.games.find(x => x.id === param); if (!g) return go('analisi');
   const me = g.color || 'w'; let rev = g.rev || null, dead = false, eng = null, job = null, multi = 3, flip = me === 'b', retry = null, tab = rev ? 'riep' : 'mosse';
-  let startShown = false, dep = set().depth, rj = null, N = 0; const node = (fen, s, u, p) => ({ id: N++, fen, san: s, uci: u, p, kids: [], ply: p ? p.ply + 1 : 0 });
+  let detto = '', raccontoT = '', startShown = false, dep = set().depth, rj = null, N = 0; const node = (fen, s, u, p) => ({ id: N++, fen, san: s, uci: u, p, kids: [], ply: p ? p.ply + 1 : 0 });
   const rootN = node(g.start), byId = [rootN]; let main = [rootN];
   { const c = load(g.start); let n = rootN; for (const s of g.moves) { const m = c.move(s), k = node(c.fen(), m.san, uciOf(m), n); byId.push(k); n.kids.push(k); n = k; main.push(k); } }
   let cur = isFree || rev ? (isFree ? main.at(-1) : rootN) : rootN;
@@ -50,7 +53,8 @@ export function analysisView(root, param) {
     const sy = $('#say', root); if (rev && isMain(n)) {
       sy.hidden = false; if (rv) {
         const pb = n.p.p ? rvOf(n.p) : null, txt = explain({ fen: n.p.fen, uci: n.uci, cls: rv.k, e0: n.p.p ? pb.e : rev.e0, e1: rv.e, best: rv.b, pvBest: rv.pb ? rv.pb.split(' ') : [], pvAfter: rv.pa ? rv.pa.split(' ') : [], opening: rv.o }), mine = load(n.p.fen).turn() === me || isFree;
-        sy.className = 'say coach k-' + rv.k; sy.innerHTML = `<div class="sv kb ${rv.k}">${CLS[rv.k][1]}</div><div><p><b class="k ${rv.k}">${san(n.san)}, ${CLS[rv.k][0].toLowerCase()}</b> <span class="ev">${fmtEval(rv.e)}</span><br>${esc(txt)}</p><div class="btns">${BAD.includes(rv.k) ? `${mine ? `<button class="btn sm pri" data-t="retry">Riprova</button>` : ''}<button class="btn sm" data-t="line">Mostra la linea</button>` : ''}<button class="btn sm" data-t="key">Prossimo</button></div></div>`;
+        const cat = mine && ['errore', 'persa', 'grave'].includes(rv.k) && rv.pa ? categoria(n.p.fen, n.uci, rv, n.p.p ? pb.e : rev.e0, rv.e) : null, lez = cat && CAT[cat.c] && ALL.find(l => l.id === (CAT[cat.c][3].find(i => !S.lessons[i]?.done) || CAT[cat.c][3][0])), idea = !BAD.includes(rv.k) && n.ply > 7 && rv.e.mate == null && !rv.e.over ? piani(n.fen, me)[0] : null; detto = `${san(n.san)}. ${txt}${idea ? ' Il tuo piano: ' + idea[0] : ''}`; if (set().voce) leggi(detto);
+        sy.className = 'say coach k-' + rv.k; sy.innerHTML = `<div class="sv kb ${rv.k}">${CLS[rv.k][1]}</div><div><p><b class="k ${rv.k}">${san(n.san)}, ${CLS[rv.k][0].toLowerCase()}</b> <span class="ev">${fmtEval(rv.e)}</span>${haVoce() ? `<button class="vo" data-t="voce" aria-label="Ascolta">${ic('voce')}</button>` : ''}<br>${esc(txt)}</p>${idea ? `<p class="idea"><b>Il tuo piano.</b> ${esc(idea[0])}</p>` : ''}<div class="btns">${BAD.includes(rv.k) ? `${mine ? `<button class="btn sm pri" data-t="retry">Riprova</button>` : ''}<button class="btn sm" data-t="line">Mostra la linea</button>` : ''}${lez ? `<button class="btn sm" data-lez="${lez.id}">Lezione: ${esc(lez.name)}</button>` : ''}<button class="btn sm" data-t="key">Prossimo</button></div></div>`;
         if (BAD.includes(rv.k) && rv.b && set().arrows) arr.push([rv.b, 'g']);
       } else { sy.className = 'say coach'; sy.innerHTML = `<div class="sv kb teoria">${ic('avanti')}</div><div><p>Scorri le mosse, oppure salta subito ai momenti in cui la partita è cambiata.</p><div class="btns"><button class="btn sm pri" data-t="key">Primo momento chiave</button></div></div>`; }
     } else sy.hidden = true;
@@ -81,7 +85,8 @@ export function analysisView(root, param) {
     if (!rev && !startShown && g.moves.length) return startPanel(); if (tab === 'mosse') { p.innerHTML = ''; return moves(); }
     const cnt = q => { const o = {}; rev.mv.forEach((x, i) => { if ((load(main[i].fen).turn()) === q) o[x.k] = (o[x.k] || 0) + 1; }); return o; }, a = cnt('w'), b = cnt('b'), nm = q => g.bot ? (q === me ? 'Tu' : esc(g.bot.name)) : q === 'w' ? 'Bianco' : 'Nero';
     const errs = g.bot ? S.errs.filter(x => x.id.startsWith(g.id + '-')).length : 0;
-    p.innerHTML = `<div class="gw">${graph()}</div><div class="accs"><div class="cw"><small>${nm('w')}</small><b>${rev.acc.w ?? '–'}</b><small>precisione</small></div><div class="cb"><small>${nm('b')}</small><b>${rev.acc.b ?? '–'}</b><small>precisione</small></div></div>
+    const rac = g.bot ? racconto(g, rev) : []; raccontoT = rac.join(' ');
+    p.innerHTML = `${rac.length ? `<div class="rac"><h3>Com'è andata${haVoce() ? `<button class="vo" data-t="voceR" aria-label="Ascolta il racconto">${ic('voce')}</button>` : ''}</h3><p>${rac.map(esc).join(' ')}</p></div>` : ''}<div class="gw">${graph()}</div><div class="accs"><div class="cw"><small>${nm('w')}</small><b>${rev.acc.w ?? '–'}</b><small>precisione</small></div><div class="cb"><small>${nm('b')}</small><b>${rev.acc.b ?? '–'}</b><small>precisione</small></div></div>
     <table class="cls"><tbody>${Object.keys(CLS).filter(k => a[k] || b[k]).map(k => `<tr><td class="n">${a[k] || 0}</td><td><i class="kb ${k}">${CLS[k][1]}</i> ${CLS[k][0]}</td><td class="n">${b[k] || 0}</td></tr>`).join('')}</tbody></table>
     <h3>Per fase di gioco</h3><div class="ph">${['apertura', 'mediogioco', 'finale'].map(f => rev.ph.w[f] == null && rev.ph.b[f] == null ? '' : `<div><span>${f[0].toUpperCase() + f.slice(1)}</span><b>${rev.ph.w[f] ?? '–'}</b><b>${rev.ph.b[f] ?? '–'}</b></div>`).join('')}</div>${rev.op ? `<p class="note">Apertura: ${esc(rev.op.name)} (${rev.op.eco})</p>` : ''}
     <div class="btns wrap"><button class="btn pri" data-t="key">Rivedi le mosse</button>${errs ? `<button class="btn" data-t="errs">Allena ${errs === 1 ? "l'errore" : `i ${errs} errori`}</button>` : ''}<button class="btn" data-t="redo">Analizza più a fondo</button></div>`; graphCursor();
@@ -94,7 +99,7 @@ export function analysisView(root, param) {
     rj = review(g.start, g.moves, dep, (i, n, e) => { if (dead) return; const bar = $('.prog i', root); if (bar) bar.style.width = i / n * 100 + '%'; const t = $('#pt', root); if (t) t.textContent = `Posizione ${i} di ${n}`; if (e) eb.set(e, bd.flip); const m = main[i - 1]; bd.badge = null; bd.set(m.fen, { last: m.uci && [m.uci.slice(0, 2), m.uci.slice(2, 4)] }); });
     let r; try { r = await rj.promise; } catch (e) { if (!dead) p.innerHTML = `<div class="startp"><p class="err">Il motore non è partito. Ricarica la pagina con la connessione attiva e riprova.</p><button class="btn pri" data-t="run">Riprova</button></div>`; return; }
     if (dead) return; if (!r) { startShown = false; panel(); return to(rootN); } rev = r; startShown = true; tab = 'riep'; sound('giusto');
-    if (g.bot) { g.rev = r; addGame(g); S.games.sort((a, b) => b.ts - a.ts); const have = new Set(S.errs.map(x => x.id)); S.errs = [...errorsToPuzzles(g, r).filter(x => !have.has(x.id)), ...S.errs].slice(0, 200); save('base'); } else free.rev = r;
+    if (g.bot) { archivia(g, r); } else free.rev = r;
     panel(); to(rootN);
   }
   function key() { const i = isMain(cur) ? cur.ply : 0; let j = rev.mv.findIndex((x, k) => k >= i && ['imprecisione', 'errore', 'persa', 'grave', 'geniale', 'grande'].includes(x.k)); if (j < 0) { if (i === main.length - 1) j = rev.mv.findIndex(x => BAD.includes(x.k)); else { toast('Non ci sono altri momenti chiave'); return to(main.at(-1)); } if (j < 0) return toast('Partita senza errori: complimenti!'); } tab = 'mosse'; panel(); to(main[j + 1]); }
@@ -108,6 +113,7 @@ export function analysisView(root, param) {
     if (retry && ['first', 'prev', 'next', 'last', 'key', 'sol', 'line'].includes(t)) { const n = retry.n; retry = null; bd.color = 'both'; if (t === 'sol') { to(n); return; } }
     if (t === 'first') to(rootN); if (t === 'prev' && cur.p) to(cur.p); if (t === 'next' && cur.kids[0]) { const m = tryMove(load(cur.fen), cur.kids[0].uci), c = load(cur.kids[0].fen); moveSound(c, m); to(cur.kids[0]); } if (t === 'last') { let n = cur; while (n.kids[0]) n = n.kids[0]; to(n); }
     if (t === 'flip') { bd.setFlip(!bd.flip); const x = rvOf(cur)?.e || cur.ev; if (x) eb.set(x, bd.flip); } if (t === 'engine') { eng = !eng; startShown = true; showEngine(); }
+    if (t === 'voce') leggi(detto); if (t === 'voceR') leggi(raccontoT);
     if (t === 'run') run(); if (t === 'stop') rj?.cancel(); if (t === 'skip') { startShown = true; tab = 'mosse'; panel(); to(rootN); } if (t === 'key' || t === 'key2') key(); if (t === 'errs') go('problema', 'errori');
     if (t === 'redo') { rev = null; startShown = false; dep = 'profonda'; panel(); to(rootN); }
     if (t === 'retry') { const n = cur, rv = rvOf(cur); retry = { n, rv }; bd.badge = null; bd.arrows([]); bd.set(n.p.fen, { last: n.p.uci && [n.p.uci.slice(0, 2), n.p.uci.slice(2, 4)] }); const sy = $('#say', root); sy.className = 'say coach'; sy.innerHTML = `<div class="sv kb teoria">?</div><div><p>Trova qualcosa di meglio di <b>${san(n.san)}</b>.</p><div class="btns"><button class="btn sm" data-t="sol">Mostra la soluzione</button></div></div>`; }
@@ -119,11 +125,11 @@ export function analysisView(root, param) {
       if (v === 'pgn' || v === 'fen') { const s = v === 'fen' ? cur.fen : pgn({ ...g, moves: line(), res: isMain(cur) ? g.res : null, ...(isMain(cur) ? {} : { bot: null }) }, set().name || 'Io'); navigator.clipboard?.writeText(s).then(() => toast('Copiato'), () => dialog('Copia da qui', `<textarea rows="8" readonly>${esc(s)}</textarea>`)); }
     }
   }
-  const click = e => { const n = e.target.closest('[data-n]'); if (n) return to(byId.find(x => x.id === +n.dataset.n)); const l = e.target.closest('[data-pv]'); if (l && l.dataset.pv) return play(l.dataset.pv); const gr = e.target.closest('.gw'); if (gr) { const r = gr.getBoundingClientRect(); return to(main[clamp(Math.round((e.clientX - r.left) / r.width * (main.length - 1)), 0, main.length - 1)]); } const t = e.target.closest('[data-t]'); if (t) act(t.dataset.t, e); };
+  const click = e => { const lz = e.target.closest('[data-lez]'); if (lz) return go('lezione', lz.dataset.lez); const n = e.target.closest('[data-n]'); if (n) return to(byId.find(x => x.id === +n.dataset.n)); const l = e.target.closest('[data-pv]'); if (l && l.dataset.pv) return play(l.dataset.pv); const gr = e.target.closest('.gw'); if (gr) { const r = gr.getBoundingClientRect(); return to(main[clamp(Math.round((e.clientX - r.left) / r.width * (main.length - 1)), 0, main.length - 1)]); } const t = e.target.closest('[data-t]'); if (t) act(t.dataset.t, e); };
   const keyb = e => { if (e.target.closest('input,textarea,select') || $('.dlg')) return; const k = { ArrowLeft: 'prev', ArrowRight: 'next', ArrowUp: 'first', ArrowDown: 'last', f: 'flip' }[e.key]; if (k) { e.preventDefault(); act(k); } };
   root.addEventListener('click', click); addEventListener('keydown', keyb); onSeg(root, (k, v) => { if (k === 'dep') dep = v; if (k === 'tab') { tab = v; panel(); } });
   if (isFree && g.quick) cur = rootN; if (isFree && (g.quick || !g.moves.length) && !free.rev) { startShown = true; tab = 'mosse'; eng = true; showEngine(); } if (free.rev && isFree) { rev = free.rev; tab = 'riep'; } panel(); to(cur, false);
-  return () => { dead = true; job?.cancel(); rj?.cancel(); removeEventListener('keydown', keyb); };
+  return () => { dead = true; zitto(); job?.cancel(); rj?.cancel(); removeEventListener('keydown', keyb); };
 }
 export async function playFrom(fen) {
   if (load(fen).isGameOver()) return toast('La posizione è già conclusa'); const o = { bot: 'motore', elo: 1500, tc: 'no', mode: 'amichevole', variant: 'classica' }, t = load(fen).turn();

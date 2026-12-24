@@ -2,6 +2,7 @@
 import { START, $, h, esc, load, tryMove, san, pick, other, sleep, fmtClock, fen960, clamp, openings, epd } from './util.js';
 import { S, set, setting, save, mark, addGame } from './state.js';
 import { Board, moveSound } from './board.js';
+import { volto } from './volti.js';
 import { ic, dialog, seg, onSeg, captured, pbar, myAv, strip, keepSeen, toast } from './ui.js';
 import { Filo, disponibile, nuovo, mostra, leggi } from './net.js';
 import { TC } from './play.js';
@@ -13,7 +14,7 @@ const VAR = [['classica', 'Classica'], ['960', 'Schieramento casuale'], ['cieca'
 const FRASI = ['Buona partita!', 'Bella mossa!', 'Ops…', 'Ci penso un attimo', 'Che fortuna!', 'Ben giocato!'];
 const WHY = { matto: 'scacco matto', stallo: 'stallo', ripetizione: 'triplice ripetizione', cinquanta: 'regola delle cinquanta mosse', materiale: 'materiale insufficiente', resa: 'abbandono', tempo: 'tempo scaduto', accordo: 'accordo' };
 const pulito = (s, n = 20) => String(s || '').replace(/[\x00-\x1f]/g, '').trim().slice(0, n);
-const amico = n => `<svg viewBox="0 0 64 64" class="av"><rect width="64" height="64" fill="#35bfc4"/><text x="32" y="43" text-anchor="middle" font-family="Figtree,sans-serif" font-weight="800" font-size="32" fill="#00292b">${esc((n || '?')[0].toUpperCase())}</text></svg>`;
+const amico = (n, av) => av ? volto(av) : `<svg viewBox="0 0 64 64" class="av"><rect width="64" height="64" fill="#35bfc4"/><text x="32" y="43" text-anchor="middle" font-family="Figtree,sans-serif" font-weight="800" font-size="32" fill="#00292b">${esc((n || '?')[0].toUpperCase())}</text></svg>`;
 
 let filo = null, vista = null, rete = [false, false], err = '';
 const R = () => S.room, io = () => R().role === 'h' ? R().hc : other(R().hc), lui = () => other(io()), salva = () => save();
@@ -22,7 +23,7 @@ const partita = () => { const c = load(R().start); for (const m of R().moves) c.
 const resta = col => { const r = R(), t = r.moves.length % 2 === 0 ? 'w' : 'b'; return r.clk ? r.clk[col] - (!r.res && t === col && r.moves.length >= 2 ? Date.now() - r.at : 0) : 0; };
 
 function manda() {
-  const r = R(); if (!r || !filo) return; const d = { v: 1, name: r.name, n: r.n, ep: r.ep, moves: r.moves, clk: r.clk, res: r.res, re: r.re, draw: r.draw, dn: r.dn, tb: r.tb, tn: r.tn, say: r.say };
+  const r = R(); if (!r || !filo) return; const d = { v: 1, name: r.name, av: set().av || '', n: r.n, ep: r.ep, moves: r.moves, clk: r.clk, res: r.res, re: r.re, draw: r.draw, dn: r.dn, tb: r.tb, tn: r.tn, say: r.say };
   if (r.role === 'h') Object.assign(d, { guest: r.opp?.id || null, hc: r.hc, tc: r.tc, inc: r.inc, base: r.base, start: r.start, variant: r.variant }); filo.invia(d);
 }
 function apri() { filo?.chiudi(false, true); rete = [false, false]; const r = R(); filo = new Filo(r.code, r.role, r.id, { msg: ricevi, rete(a, b) { rete = [a, b]; vista?.rete(); } }); if (r.role === 'h' || r.n) manda(); }
@@ -36,7 +37,7 @@ function inizia(n, x = {}) { const r = R(); Object.assign(r, { n, ep: 0, moves: 
 function ricevi(d) {
   const r = R(); if (!r) return; if (d.v !== 1) return toast("Il tuo amico ha una versione diversa dell'app: aggiornatela entrambi");
   if (r.role === 'h') {
-    if (!r.opp) { if (d.via) return; r.opp = { id: d.id, name: pulito(d.name) || 'Amico' }; inizia(1); salva(); manda(); sound('promo'); if (vista) vista.nuova(); else toast(`${r.opp.name} è entrato nella stanza`); return; }
+    if (!r.opp) { if (d.via) return; r.opp = { id: d.id, name: pulito(d.name) || 'Amico' }; faccia(r, d); inizia(1); salva(); manda(); sound('promo'); if (vista) vista.nuova(); else toast(`${r.opp.name} è entrato nella stanza`); return; }
     if (d.id !== r.opp.id) return;
   } else {
     if (d.guest && d.guest !== r.id) { err = 'piena'; return vista?.rete(); } if (r.opp && d.id !== r.opp.id) return; r.opp = { id: d.id, name: pulito(d.name) || 'Amico' };
@@ -46,7 +47,7 @@ function ricevi(d) {
       inizia(d.n, { ep: d.ep | 0 }); r.moves = valide(d.moves); if (d.clk && base) r.clk = orologio(d.clk); r.re = 0; salva(); manda(); sound('promo'); if (vista) vista.nuova(); else toast('Partita iniziata');
     }
   }
-  if (d.name) r.opp.name = pulito(d.name) || 'Amico'; if (d.via && !r.via) { r.via = true; if (!vista) toast(`${r.opp.name} è uscito dalla stanza`); }
+  if (d.name) r.opp.name = pulito(d.name) || 'Amico'; faccia(r, d); if (d.via && !r.via) { r.via = true; if (!vista) toast(`${r.opp.name} è uscito dalla stanza`); }
   if (d.n === r.n && r.n) {
     const ep = d.ep | 0; if (ep > r.ep) { r.moves = valide(d.moves); if (vista) vista.accorcia(); r.ep = ep; r.tb = r.draw = 0; r.at = Date.now(); vista?.disegna(); toast('Mossa ritirata'); }
     else if (ep === r.ep && Array.isArray(d.moves) && d.moves.length > r.moves.length && r.moves.every((m, i) => m === d.moves[i])) {
@@ -72,6 +73,7 @@ async function chiudi() {
   if (g.moves.length) { addGame(g); mark('g'); r.gid = g.id; } else r.gid = null; salva(); if (R() === r) vista?.finita();
 }
 function termina(res) { const r = R(); if (r.res) return; if (r.clk) { const a = resta('w'), b = resta('b'); r.clk = { w: Math.max(0, a), b: Math.max(0, b) }; } r.res = res; salva(); manda(); chiudi(); }
+const faccia = (r, d) => { if (r.opp && typeof d.av === 'string') r.opp.av = d.av.slice(0, 90); };
 function esci() { const r = R(), f = filo; filo = null; S.room = null; salva(); if (f) { f.invia({ v: 1, via: true, name: r.name, n: r.n, ep: r.ep, moves: r.moves, clk: r.clk, res: r.res, guest: r.opp?.id || r.id }); setTimeout(() => f.chiudi(!r.opp), 2500); } }
 
 /** Scelta: crea una stanza o entra con un codice. */
@@ -99,7 +101,7 @@ const invito = () => `Giochiamo a scacchi su Arrocco? Apri l'app, tocca "Gioca c
 
 export function stanzaView(root) {
   if (!disponibile || !R()) return go('amico'); riprendi(); window.ArroccoApp?.sveglio?.(true);
-  let view, bd, tick, dead = false, dlg = null, avviso = 0, attesa; const say = (t, x = '') => { const e = $('#say', root); if (e) e.innerHTML = `<div class="sv">${amico(R().opp?.name)}</div><div><p>${t}</p>${x}</div>`; };
+  let view, bd, tick, dead = false, dlg = null, avviso = 0, attesa; const say = (t, x = '') => { const e = $('#say', root); if (e) e.innerHTML = `<div class="sv">${amico(R().opp?.name, R().opp?.av)}</div><div><p>${t}</p>${x}</div>`; };
   const V = {
     rete() {
       const r = R(); if (!r) return; const st = $('#rs', root); if (!st) return;
@@ -118,8 +120,8 @@ export function stanzaView(root) {
     dice(t) { say(esc(t)); sound('tic'); },
     chiede(k) { const L = R().moves.length; if (avviso === k + L) return; avviso = k + L; sound('promo'); say(k === 'patta' ? 'Ti propone la patta.' : 'Ti chiede di ritirare la mossa.', `<div class="btns"><button class="btn sm pri" data-t="si-${k}">Accetta</button><button class="btn sm" data-t="no-${k}">Rifiuta</button></div>`); },
     async finita() {
-      const r = R(), won = r.res.win === io(), dr = !r.res.win; V.disegna(false); sound(won ? 'vittoria' : 'fine'); say(dr ? 'Patta.' : won ? 'Hai vinto tu.' : `Ha vinto ${esc(r.opp.name)}.`, bottoni()); await sleep(500); if (dead || R() !== r || !r.res) return;
-      dlg = dialog(won ? 'Hai vinto!' : dr ? 'Patta' : 'Hai perso', `<div class="res ${won ? 'win' : dr ? '' : 'lose'}"><div class="rv">${myAv()}<b>${won ? 1 : dr ? '½' : 0}</b></div><span>–</span><div class="rv"><b>${won ? 0 : dr ? '½' : 1}</b>${amico(r.opp.name)}</div></div><p class="ctr">Per ${WHY[r.res.why]}</p>`, [['Rivincita', 're', 'pri'], ...(r.gid ? [['Analizza la partita', 'ana']] : []), ['Esci dalla stanza', 'esci'], ['Guarda la posizione', null, 'ghost']], 'end'); const v = await dlg; dlg = null; if (v && !dead) act(v);
+      const r = R(), won = r.res.win === io(), dr = !r.res.win; V.disegna(false); sound(won ? 'vittoria' : 'fine'); say(dr ? 'Patta.' : won ? 'Hai vinto tu.' : `Ha vinto ${esc(r.opp.name)}.`, bottoni()); await sleep(r.res.why === 'matto' ? 1400 : 500); if (dead || R() !== r || !r.res) return;
+      dlg = dialog(won ? 'Hai vinto!' : dr ? 'Patta' : 'Hai perso', `<div class="res ${won ? 'win' : dr ? '' : 'lose'}"><div class="rv">${myAv()}<b>${won ? 1 : dr ? '½' : 0}</b></div><span>–</span><div class="rv"><b>${won ? 0 : dr ? '½' : 1}</b>${amico(r.opp.name, r.opp.av)}</div></div><p class="ctr">Per ${WHY[r.res.why]}</p>`, [['Rivincita', 're', 'pri'], ...(r.gid ? [['Analizza la partita', 'ana']] : []), ['Esci dalla stanza', 'esci'], ['Guarda la posizione', null, 'ghost']], 'end'); const v = await dlg; dlg = null; if (v && !dead) act(v);
     },
   };
   const bottoni = () => `<div class="btns"><button class="btn sm pri" data-t="re">Rivincita</button>${R().gid ? '<button class="btn sm" data-t="ana">Analizza</button>' : ''}</div>`;
@@ -128,7 +130,7 @@ export function stanzaView(root) {
       root.innerHTML = `<div class="page nar att"><span id="rs" class="rete"></span>${r.role === 'h' ? `<h1>Invia il codice</h1><div class="codice" aria-label="Codice ${mostra(r.code)}">${mostra(r.code)}</div><p id="wt" class="ctr"></p><button class="btn big pri" data-t="invia">${ic('avanti')} Invia l'invito</button><button class="btn big" data-t="copia">${ic('copia')} Copia il codice</button><p class="note ctr">${TC.find(t => t[0] === r.tc)?.[1]}, ${VAR.find(v => v[0] === r.variant)[1].toLowerCase()}. Il tuo amico deve avere l'app Arrocco aggiornata.</p>` : `<h1>Stanza ${mostra(r.code)}</h1><p id="wt" class="ctr"></p>`}<button class="btn" data-t="esci">Chiudi la stanza</button></div>`;
       tick = setInterval(() => V.rete(), 1000); return V.rete();
     }
-    view = r.moves.length; avviso = 0; root.innerHTML = `<div class="stage game"><div class="col">${pbar(amico(r.opp.name), r.opp.name, '<i id="rs" class="rete"></i>', 'opp')}<div class="bw ${r.variant === 'cieca' ? 'blind' : ''}"></div>${pbar(myAv(), r.name === 'Amico' ? 'Tu' : r.name, '', 'mee')}</div><div class="side"><div class="strip" id="strip"></div><div class="say" id="say" aria-live="polite"></div><div class="tools"><button data-t="menu">${ic('altro')}<span>Opzioni</span></button><button data-t="frasi">${ic('idea')}<span>Saluta</span></button><button data-t="patta">${ic('patta')}<span>Patta</span></button><button data-t="prev">${ic('indietro')}<span>Indietro</span></button><button data-t="next">${ic('avanti')}<span>Avanti</span></button></div></div></div>`;
+    view = r.moves.length; avviso = 0; root.innerHTML = `<div class="stage game"><div class="col">${pbar(amico(r.opp.name, r.opp.av), r.opp.name, '<i id="rs" class="rete"></i>', 'opp')}<div class="bw ${r.variant === 'cieca' ? 'blind' : ''}"></div>${pbar(myAv(), r.name === 'Amico' ? 'Tu' : r.name, '', 'mee')}</div><div class="side"><div class="strip" id="strip"></div><div class="say" id="say" aria-live="polite"></div><div class="tools"><button data-t="menu">${ic('altro')}<span>Opzioni</span></button><button data-t="frasi">${ic('idea')}<span>Saluta</span></button><button data-t="patta">${ic('patta')}<span>Patta</span></button><button data-t="prev">${ic('indietro')}<span>Indietro</span></button><button data-t="next">${ic('avanti')}<span>Avanti</span></button></div></div></div>`;
     bd = new Board($('.bw', root), { flip: io() === 'b', color: io(), premove: true, onMove: u => gioca(u) }); V.disegna(false); V.rete(); say(r.res ? 'Partita finita.' : r.moves.length ? 'Riprendiamo da dove eravamo.' : `Giochi col ${io() === 'w' ? 'Bianco: tocca a te.' : 'Nero: comincia il tuo amico.'}`, r.res ? bottoni() : '');
     tick = setInterval(() => { const r = R(); if (!r?.clk || r.res) return; V.orologi(); if (r.moves.length < 2) return; const t = r.moves.length % 2 ? 'b' : 'w', ms = resta(t); if (t === io() && ms <= 0) termina({ win: lui(), why: 'tempo' }); else if (t === lui() && ms < -10000) termina({ win: io(), why: 'tempo' }); }, 100);
   }

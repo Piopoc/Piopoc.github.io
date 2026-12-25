@@ -1,6 +1,6 @@
 // Allenamento su misura: raccoglie gli errori delle partite, trova i punti deboli, prepara la sessione di oggi e misura i progressi.
 import { load, tryMove, san, uciOf, today, plural, esc, $, sleep, pick, START } from './util.js';
-import { S, set, save, mark, addGame } from './state.js';
+import { S, ganci, set, save, mark, addGame } from './state.js';
 import { review, categoria, errorsToPuzzles, BAD } from './coach.js';
 import { Solver, nextPuzzle, TH } from './puzzles.js';
 import { Board } from './board.js';
@@ -30,7 +30,7 @@ export function registra(g) {
 }
 /** Salva l'esito di un'analisi: partita, riassunto, problemi dagli errori. */
 export function archivia(g, r) {
-  g.rev = r; addGame(g); S.games.sort((a, b) => b.ts - a.ts); registra(g); const have = new Set(S.errs.map(x => x.id)); S.errs = [...errorsToPuzzles(g, r).filter(x => !have.has(x.id)), ...S.errs].slice(0, 200); save('base');
+  g.rev = r; addGame(g); S.games.sort((a, b) => b.ts - a.ts); registra(g); const have = new Set(S.errs.map(x => x.id)); S.errs = [...errorsToPuzzles(g, r).filter(x => !have.has(x.id)), ...S.errs].slice(0, 200); for (const f of ganci.analisi) f(g); save('base');
 }
 const valide = () => (S.stat || []).filter(x => x.n >= 8);
 /** Punti deboli, dal più pesante. Le partite recenti contano di più, i problemi risolti alleggeriscono. */
@@ -106,9 +106,10 @@ export function andamento() {
   return { k, prima: { p: m(A, x => x.p), a: m(A, x => x.a || 0) }, ora: { p: m(B, x => x.p), a: m(B, x => x.a || 0) }, L };
 }
 const vir = x => x.toFixed(1).replace('.', ',');
-function linea(id, vals, lab, { min, max, unit = '' }) {
+export function linea(id, vals, lab, { min, max, unit = '', int }) {
+  const vir = x => int ? Math.round(x) : x.toFixed(1).replace('.', ',');
   const W = 320, H = 120, X = i => 6 + i / Math.max(1, vals.length - 1) * (W - 12), Y = v => H - 8 - (v - min) / Math.max(.001, max - min) * (H - 20);
-  return `<div class="gr" data-g="${id}" data-v="${vals.join(',')}" data-u="${unit}" data-l="${esc(lab.join('|'))}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="g" d="M0 ${Y(min)}H${W}M0 ${Y((min + max) / 2)}H${W}M0 ${Y(max)}H${W}"/><path class="l" d="${vals.map((v, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1)).join('')}"/></svg><em style="top:${Y(max) / H * 100}%">${vir(max)}${unit}</em><em style="top:${Y(min) / H * 100}%">${vir(min)}${unit}</em><i class="pt" style="left:${X(vals.length - 1) / W * 100}%;top:${Y(vals.at(-1)) / H * 100}%"></i><b class="tip" hidden></b></div>`;
+  return `<div class="gr" data-g="${id}" data-v="${vals.join(',')}" data-u="${unit}" data-i="${int ? 1 : ''}" data-l="${esc(lab.join('|'))}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="g" d="M0 ${Y(min)}H${W}M0 ${Y((min + max) / 2)}H${W}M0 ${Y(max)}H${W}"/><path class="l" d="${vals.map((v, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1)).join('')}"/></svg><em style="top:${Y(max) / H * 100}%">${vir(max)}${unit}</em><em style="top:${Y(min) / H * 100}%">${vir(min)}${unit}</em><i class="pt" style="left:${X(vals.length - 1) / W * 100}%;top:${Y(vals.at(-1)) / H * 100}%"></i><b class="tip" hidden></b></div>`;
 }
 export function progressiView(root) {
   const t = andamento(), w = punti(), V = valide(), max = w[0]?.v || 1; let testa, sotto = '';
@@ -118,7 +119,11 @@ export function progressiView(root) {
   root.innerHTML = `<div class="page nar"><h1>${testa}</h1><p class="lead">${sotto || 'Dopo ogni partita l\'app la rivede da sola e raccoglie qui gli errori che si ripetono.'}</p>
   ${t ? `<h2>Pezzi persi a partita</h2>${linea('pz', pz, lab, { min: 0, max: Math.max(1, Math.ceil(Math.max(...pz) * 2) / 2) })}<h2>Precisione</h2>${linea('pr', pr, lab, { min: Math.max(0, Math.floor(Math.min(...pr) / 10) * 10), max: Math.min(100, Math.ceil(Math.max(...pr) / 10) * 10), unit: '%' })}<p class="note">Media mobile su cinque partite.</p><details class="tab"><summary>Vedi i numeri</summary><div class="scroll"><table><thead><tr><th>Partita</th><th>Pezzi persi</th><th>Errori gravi</th><th>Precisione</th></tr></thead><tbody>${t.L.slice().reverse().slice(0, 40).map((x, i) => `<tr><td>${lab[lab.length - 1 - i]}</td><td>${x.p}</td><td>${x.g}</td><td>${x.a ?? '–'}%</td></tr>`).join('')}</tbody></table></div></details>` : ''}
   <h2>Dove perdi di più</h2>${w.length ? `<div class="deb">${w.slice(0, 6).map(o => `<div><div class="dh"><b>${CAT[o.k][0]}</b><small>${o.n ? plural(o.n, 'volta', 'volte') + ' nelle ultime 10' : 'in passato'}</small></div><div class="dbar"><i style="width:${Math.max(4, o.v / max * 100)}%"></i></div><div class="btns"><button class="btn sm" data-t="${CAT[o.k][2][0]}">Allena</button><button class="btn sm" data-l="${CAT[o.k][3].find(id => !S.lessons[id]?.done) || CAT[o.k][3][0]}">Lezione</button></div></div>`).join('')}</div>` : `<p class="note">${V.length ? 'Nessun errore che si ripete: complimenti.' : 'Ancora nessun dato.'}</p>`}
-  <div class="btns wrap"><button class="btn big pri" data-x="allenamento">Allenamento di oggi</button><button class="btn big" data-x="gioca">${ic('gioca')} Gioca</button></div></div>`;
+  <div class="btns wrap"><button class="btn big pri" data-x="allenamento">Allenamento di oggi</button><button class="btn big" data-x="storia">La tua storia</button></div></div>`;
   root.onclick = e => { const a = e.target.closest('[data-t]'), l = e.target.closest('[data-l].btn'), x = e.target.closest('[data-x]'); if (a) go('problema', 'tema-' + a.dataset.t); if (l) go('lezione', l.dataset.l); if (x) go(x.dataset.x); };
-  root.querySelectorAll('.gr').forEach(g => { const v = g.dataset.v.split(',').map(Number), l = g.dataset.l.split('|'), tip = $('.tip', g), pt = $('.pt', g), f = +pt.style.left.replace('%', ''), y0 = pt.style.top, svg = $('.l', g).getAttribute('d').split(/[ML]/).filter(Boolean).map(s => s.split(' ').map(Number)); const show = e => { const r = g.getBoundingClientRect(), i = Math.max(0, Math.min(v.length - 1, Math.round((e.clientX - r.left) / r.width * (v.length - 1)))); pt.style.left = svg[i][0] / 320 * 100 + '%'; pt.style.top = svg[i][1] / 120 * 100 + '%'; tip.hidden = false; tip.textContent = `${l[i]}: ${vir(v[i])}${g.dataset.u}`; tip.style.left = Math.min(78, Math.max(18, svg[i][0] / 320 * 100)) + '%'; }; g.addEventListener('pointermove', show); g.addEventListener('pointerdown', show); g.addEventListener('pointerleave', () => { tip.hidden = true; pt.style.left = f + '%'; pt.style.top = y0; }); });
+  attivaGrafici(root);
+}
+/** Etichetta che segue il dito sui grafici. */
+export function attivaGrafici(root) {
+  root.querySelectorAll('.gr').forEach(g => { const v = g.dataset.v.split(',').map(Number), l = g.dataset.l.split('|'), tip = $('.tip', g), pt = $('.pt', g), f = +pt.style.left.replace('%', ''), y0 = pt.style.top, svg = $('.l', g).getAttribute('d').split(/[ML]/).filter(Boolean).map(s => s.split(' ').map(Number)); const show = e => { const r = g.getBoundingClientRect(), i = Math.max(0, Math.min(v.length - 1, Math.round((e.clientX - r.left) / r.width * (v.length - 1)))); pt.style.left = svg[i][0] / 320 * 100 + '%'; pt.style.top = svg[i][1] / 120 * 100 + '%'; tip.hidden = false; tip.textContent = `${l[i]}: ${g.dataset.i ? Math.round(v[i]) : vir(v[i])}${g.dataset.u}`; tip.style.left = Math.min(78, Math.max(18, svg[i][0] / 320 * 100)) + '%'; }; g.addEventListener('pointermove', show); g.addEventListener('pointerdown', show); g.addEventListener('pointerleave', () => { tip.hidden = true; pt.style.left = f + '%'; pt.style.top = y0; }); });
 }

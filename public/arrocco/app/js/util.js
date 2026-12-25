@@ -41,7 +41,7 @@ export function pvSan(fen, pv, max = 8) {
 // Punteggi: sempre dal punto di vista del bianco. {cp} oppure {mate}
 export const toCp = e => !e ? 0 : e.mate != null ? (e.mate > 0 || Object.is(e.mate, 0) && e.win === 'w' ? 10000 : -10000) - 0 : e.cp;
 export const winPct = e => { const cp = clamp(toCp(e), -1500, 1500); return e && e.mate != null ? (cp > 0 ? 100 : 0) : 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1); };
-export const fmtEval = e => !e ? '0.0' : e.over ? e.over : e.mate != null ? (e.mate < 0 ? '−' : '') + 'M' + Math.abs(e.mate) : (e.cp > 0 ? '+' : e.cp < 0 ? '−' : '') + (Math.abs(e.cp) / 100).toFixed(Math.abs(e.cp) >= 1000 ? 0 : 1);
+export const fmtEval = e => !e || e.mate == null && !e.over && Math.abs(e.cp) < 5 ? '0.0' : e.over ? e.over : e.mate != null ? (e.mate < 0 ? '−' : '') + 'M' + Math.abs(e.mate) : (e.cp > 0 ? '+' : e.cp < 0 ? '−' : '') + (Math.abs(e.cp) / 100).toFixed(Math.abs(e.cp) >= 1000 ? 0 : 1);
 
 /** Valutazione di una posizione già finita. */
 export function terminal(c) {

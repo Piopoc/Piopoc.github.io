@@ -8,6 +8,7 @@ import { archivia, CAT } from './mentore.js';
 import { leggi, zitto, haVoce } from './voce.js';
 import { ALL } from './lessons.js';
 import { ic, dialog, seg, evalBar, toast, keepSeen, md, onSeg } from './ui.js';
+import { riquadroRegola } from './palestra.js';
 import { resText, whyText, startGame, TC } from './play.js';
 import { sound } from './sound.js';
 import { go } from './router.js';
@@ -87,7 +88,7 @@ export function analysisView(root, param) {
     const cnt = q => { const o = {}; rev.mv.forEach((x, i) => { if ((load(main[i].fen).turn()) === q) o[x.k] = (o[x.k] || 0) + 1; }); return o; }, a = cnt('w'), b = cnt('b'), nm = q => g.bot ? (q === me ? 'Tu' : esc(g.bot.name)) : q === 'w' ? 'Bianco' : 'Nero';
     const errs = g.bot ? S.errs.filter(x => x.id.startsWith(g.id + '-')).length : 0;
     const rac = g.bot ? racconto(g, rev) : []; raccontoT = rac.join(' ');
-    p.innerHTML = `${rac.length ? `<div class="rac"><h3>Com'è andata${haVoce() ? `<button class="vo" data-t="voceR" aria-label="Ascolta il racconto">${ic('voce')}</button>` : ''}</h3><p>${rac.map(esc).join(' ')}</p></div>` : ''}<div class="gw">${graph()}</div><div class="accs"><div class="cw"><small>${nm('w')}</small><b>${dec(rev.acc.w ?? '–')}</b><small>precisione</small></div><div class="cb"><small>${nm('b')}</small><b>${dec(rev.acc.b ?? '–')}</b><small>precisione</small></div></div>
+    p.innerHTML = `${rac.length ? `<div class="rac"><h3>Com'è andata${haVoce() ? `<button class="vo" data-t="voceR" aria-label="Ascolta il racconto">${ic('voce')}</button>` : ''}</h3><p>${rac.map(esc).join(' ')}</p></div>` : ''}${g.bot ? riquadroRegola(g) : ''}<div class="gw">${graph()}</div><div class="accs"><div class="cw"><small>${nm('w')}</small><b>${dec(rev.acc.w ?? '–')}</b><small>precisione</small></div><div class="cb"><small>${nm('b')}</small><b>${dec(rev.acc.b ?? '–')}</b><small>precisione</small></div></div>
     <table class="cls"><tbody>${Object.keys(CLS).filter(k => a[k] || b[k]).map(k => `<tr><td class="n">${a[k] || 0}</td><td><i class="kb ${k}">${CLS[k][1]}</i> ${CLS[k][0]}</td><td class="n">${b[k] || 0}</td></tr>`).join('')}</tbody></table>
     <h3>Per fase di gioco</h3><div class="ph">${['apertura', 'mediogioco', 'finale'].map(f => rev.ph.w[f] == null && rev.ph.b[f] == null ? '' : `<div><span>${f[0].toUpperCase() + f.slice(1)}</span><b>${dec(rev.ph.w[f] ?? '–')}</b><b>${dec(rev.ph.b[f] ?? '–')}</b></div>`).join('')}</div>${rev.op ? `<p class="note">Apertura: ${esc(nomeOp(rev.op.name))} (${rev.op.eco})</p>` : ''}
     <div class="btns wrap"><button class="btn pri" data-t="key">Rivedi le mosse</button>${errs ? `<button class="btn" data-t="errs">Allena ${errs === 1 ? "l'errore" : `i ${errs} errori`}</button>` : ''}<button class="btn" data-t="redo">Analizza più a fondo</button></div>`; graphCursor();

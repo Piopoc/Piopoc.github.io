@@ -25,7 +25,9 @@ export const BOTS = [
 ];
 export const GRP = ['Principianti', 'Intermedi', 'Avanzati', 'Maestri'];
 export const MOTORE = { id: 'motore', name: 'Motore', grp: 4, av: null, bio: 'Stockfish al livello che scegli tu.', hi: 'Forza impostata. Buona partita.', book: ['e4', 'd4', 'c4', 'Nf3'] };
-export const botById = (id, elo) => id === 'motore' ? { ...MOTORE, elo: elo || 3190, name: elo >= 3190 ? 'Motore al massimo' : 'Motore ' + elo } : BOTS.find(b => b.id === id) || BOTS[0];
+/** Avversari costruiti altrove (specchio.js): il proprio stile. */
+export const SPECIALI = {};
+export const botById = (id, elo) => String(id).startsWith('io-') ? SPECIALI.io?.(id, elo) || BOTS[5] : id === 'motore' ? { ...MOTORE, elo: elo || 3190, name: elo >= 3190 ? 'Motore al massimo' : 'Motore ' + elo } : BOTS.find(b => b.id === id) || BOTS[0];
 
 /** Parametri di gioco sotto la soglia minima di Stockfish (1320). */
 export function weak(elo) {
@@ -43,6 +45,7 @@ export function choose(lines, legal, p, rnd = Math.random) {
 }
 /** Sceglie la mossa. hist: mosse SAN dall'inizio normale (o null). */
 export function botMove(bot, fen, hist) {
+  if (bot.f && SPECIALI.mossa) return SPECIALI.mossa(bot, fen, hist);
   const c = load(fen), legal = c.moves({ verbose: true }), white = c.turn() === 'w';
   if (hist && hist.length < 12) {
     const opt = []; for (const line of bot.book) {

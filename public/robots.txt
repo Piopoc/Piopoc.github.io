@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://piopoc.github.io/arrocco/sitemap.xml

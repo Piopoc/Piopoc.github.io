@@ -1,0 +1,23 @@
+# Arrocco
+
+> App di scacchi gratuita in italiano per Android, iPad, iPhone e computer. Nessun account, nessuna pubblicità, nessun limite a problemi e analisi. Funziona anche offline.
+
+- Avversari: 16 personaggi da 250 a 2850 punti, più il motore Stockfish 19 Lite regolabile
+- Partite con un amico tramite codice, senza ricerca di sconosciuti
+- 42.000 problemi, 60 lezioni, studio di aperture e finali
+- Analisi di ogni mossa spiegata in italiano
+- Insegna a Nina: trovi gli errori di un'allieva e glieli spieghi
+- Contro te stesso: avversari costruiti sul proprio stile di gioco
+- Android: APK di circa 5 MB scaricabile dal sito (non è sul Play Store). iPad, iPhone e computer: si apre dal browser e si può installare
+
+## Pagine
+
+- [Scarica o apri l'app](https://piopoc.github.io/arrocco/): versioni e funzioni
+- [Versione nel browser](https://piopoc.github.io/arrocco/app/)
+
+## Guide
+
+- [L'arrocco negli scacchi](https://piopoc.github.io/arrocco/guide/arrocco/): Come si fa l'arrocco corto e lungo, le cinque condizioni, i casi in cui è vietato e i dubbi più comuni. Con diagrammi.
+- [Come si gioca a scacchi](https://piopoc.github.io/arrocco/guide/come-si-gioca/): Le regole degli scacchi per chi parte da zero: come si muovono i pezzi, scacco e matto, mosse speciali, patta e valore dei pezzi.
+- [Aperture di scacchi per principianti](https://piopoc.github.io/arrocco/guide/aperture/): Quattro aperture semplici per iniziare: Partita Italiana, Sistema Londra, Difesa Caro-Kann e Gambetto di Donna rifiutato. Mosse, idee ed errori da evitare.
+- [Scacco matto: sei schemi da conoscere](https://piopoc.github.io/arrocco/guide/scacco-matto/): Matto del barbiere, dell'imbecille, del corridoio, affogato, con due torri e con la donna: come funzionano e come difendersi. Con diagrammi.

@@ -4,11 +4,11 @@ const KEY = 'scacchi-v1';
 const blank = () => ({
   v: 1, settings: { ts: 0 },
   puz: { rating: 800, rd: 350, n: 0, ok: 0, streak: 0, best: 0, hist: [800], seen: {} },
-  rush: { m3: 0, m5: 0, surv: 0 }, daily: {}, lessons: {}, op: {}, games: [], days: {}, errs: [], cur: null, eg: {}, cpu: null, rs: { cpu: 0, puz: 0 }, room: null, curTs: 0, sync: null, th: {}, stat: [], plan: null, prof: [], riv: [], reg: null, regs: [], aiu: null, tap: {}, nina: null,
+  rush: { m3: 0, m5: 0, surv: 0 }, daily: {}, lessons: {}, op: {}, games: [], days: {}, errs: [], cur: null, eg: {}, cpu: null, rs: { cpu: 0, puz: 0 }, room: null, curTs: 0, sync: null, th: {}, stat: [], plan: null, prof: [], riv: [], reg: null, regs: [], aiu: null, tap: {}, nina: null, uid: null, uidv: [],
 });
 export const DEF = {
   board: 'prugna', pieces: 'cburnett', app: 'auto', accent: 'corallo', sound: 'legno', volume: .6, coords: 'in', legal: true, last: true,
-  anim: 200, notation: 'it', evalbar: true, premove: true, autoq: false, confirm: false, name: '', depth: 'normale', auto: true, voce: false, arrows: true, domande: true, sub: 'tutto',
+  anim: 200, notation: 'it', evalbar: true, premove: true, autoq: false, confirm: false, name: '', depth: 'normale', auto: true, voce: false, arrows: true, domande: true, conta: true, sub: 'tutto',
 };
 /** Azioni da eseguire quando una partita è stata analizzata (riempito dagli altri moduli). */
 export const ganci = { analisi: [] };
@@ -36,7 +36,7 @@ export function streakDays() {
 }
 
 const plain = x => JSON.parse(JSON.stringify(x));
-export const base = () => plain({ v: 1, settings: S.settings, rush: S.rush, daily: S.daily, lessons: S.lessons, op: S.op, days: S.days, eg: S.eg, cpu: S.cpu || null, rs: S.rs || { cpu: 0, puz: 0 }, th: S.th || {}, stat: S.stat || [], plan: S.plan || null, prof: S.prof || [], riv: S.riv || [], reg: S.reg || null, regs: S.regs || [], aiu: S.aiu || null, tap: S.tap || {}, nina: S.nina || null, errs: S.errs, puz: { ...S.puz, seen: Object.entries(S.puz.seen).map(([k, v]) => k + (v ? '1' : '0')).sort().join(' ') } });
+export const base = () => plain({ v: 1, settings: S.settings, rush: S.rush, daily: S.daily, lessons: S.lessons, op: S.op, days: S.days, eg: S.eg, cpu: S.cpu || null, rs: S.rs || { cpu: 0, puz: 0 }, th: S.th || {}, stat: S.stat || [], plan: S.plan || null, prof: S.prof || [], riv: S.riv || [], reg: S.reg || null, regs: S.regs || [], aiu: S.aiu || null, tap: S.tap || {}, nina: S.nina || null, uid: S.uid || null, uidv: S.uidv || [], errs: S.errs, puz: { ...S.puz, seen: Object.entries(S.puz.seen).map(([k, v]) => k + (v ? '1' : '0')).sort().join(' ') } });
 let busy = false;
 async function flush() {
   if (!remote || busy) return; busy = true;
@@ -77,6 +77,8 @@ export function merge(r) {
   if (r.aiu && (r.aiu.ts || 0) > (S.aiu?.ts || 0)) S.aiu = { ...r.aiu };
   S.tap ||= {}; for (const k in r.tap || {}) if (!S.tap[k] || r.tap[k] < S.tap[k]) S.tap[k] = r.tap[k];
   if (r.nina?.c) { const a = S.nina ||= { n: 0, ok: 0, c: {} }; if (r.nina.n > a.n) { a.n = r.nina.n; a.ok = r.nina.ok; a.ts = r.nina.ts; } for (const k in r.nina.c) { const m = a.c[k] ||= [0, 0]; m[0] = Math.max(m[0], r.nina.c[k][0]); m[1] = Math.max(m[1], r.nina.c[k][1]); } }
+  // Numero anonimo del conteggio: tra due dispositivi collegati resta il più vecchio.
+  if (r.uid?.id) { const a = S.uid, b = r.uid, v = new Set([...(S.uidv || []), ...(r.uidv || [])]); if (!a || b.ts < a.ts || b.ts === a.ts && b.id < a.id) S.uid = { ...b }; for (const x of [a, b]) if (x) v.add(x.id); v.delete(S.uid.id); S.uidv = [...v].sort().slice(0, 10); }
   const ids = new Set(S.errs.map(x => x.id)); for (const e of r.errs || []) { if (!ids.has(e.id)) S.errs.push({ ...e }); else { const m = S.errs.find(x => x.id === e.id); if ((e.due || '') > (m.due || '')) { m.ok = e.ok; m.due = e.due; } } }
   S.errs = S.errs.sort((a, b) => (b.ts || 0) - (a.ts || 0) || (a.id < b.id ? -1 : 1)).slice(0, 200);
 }
@@ -100,6 +102,6 @@ export async function connect(onChange) {
 }
 export function addGame(g) { S.games = S.games.filter(x => x.id !== g.id); S.games.unshift(g); while (S.games.length > 300) save('g:' + S.games.pop().id); save('g:' + g.id); }
 export function delGame(id) { S.games = S.games.filter(g => g.id !== id); save('g:' + id); }
-export function wipe() { S.sync = null; const ids = S.games.map(g => 'g:' + g.id); S = Object.assign(S, blank()); S.settings.ts = Date.now(); save('base', ...ids); }
+export function wipe() { S.sync = null; const ids = S.games.map(g => 'g:' + g.id); const { uid, uidv } = S; S = Object.assign(S, blank(), { uid, uidv }); S.settings.ts = Date.now(); save('base', ...ids); }
 export function exportAll() { return JSON.stringify(S); }
-export function importAll(t) { const x = JSON.parse(t); if (x.v !== 1 || !x.puz || !Array.isArray(x.games)) throw new Error('formato'); Object.assign(S, blank(), x, { room: null, sync: null }); S.settings.ts = Date.now(); save('base', ...S.games.map(g => 'g:' + g.id)); }
+export function importAll(t) { const x = JSON.parse(t); if (x.v !== 1 || !x.puz || !Array.isArray(x.games)) throw new Error('formato'); const mio = S.uid, miei = S.uidv || [], uid = x.uid || mio; Object.assign(S, blank(), x, { room: null, sync: null, uid, uidv: [...new Set([...(x.uidv || []), ...miei, ...(mio ? [mio.id] : [])])].filter(i => i !== uid?.id).sort().slice(0, 10) }); S.settings.ts = Date.now(); save('base', ...S.games.map(g => 'g:' + g.id)); }

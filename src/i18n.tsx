@@ -55,7 +55,7 @@ const it = {
   },
   projects: {
     title: 'Progetti',
-    lead: 'Una selezione di sei progetti: tutto il resto è su GitHub.',
+    lead: 'Una selezione di sette progetti: tutto il resto è su GitHub.',
     viewOn: 'Codice su',
     openApp: "Apri l'app",
     paper: 'Paper',
@@ -122,7 +122,7 @@ const en: typeof it = {
   },
   projects: {
     title: 'Projects',
-    lead: 'A selection of six projects: everything else is on GitHub.',
+    lead: 'A selection of seven projects: everything else is on GitHub.',
     viewOn: 'Code on',
     openApp: "Open the app",
     paper: 'Paper',

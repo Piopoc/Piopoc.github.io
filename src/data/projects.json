@@ -53,5 +53,14 @@
     },
     "technologies": ["Python", "Java"],
     "url": "https://github.com/Piopoc/script_Bioinformatica"
+  },
+  {
+    "title": { "it": "Arrocco", "en": "Arrocco" },
+    "description": {
+      "it": "App di scacchi gratuita in italiano, pensata per imparare: avversari di ogni livello, problemi, lezioni e analisi delle partite con Stockfish. Funziona anche offline su Android, iPad e computer.",
+      "en": "A free chess app in Italian, designed for learning: opponents of every level, puzzles, lessons and game analysis with Stockfish. It also works offline on Android, iPad and desktop."
+    },
+    "technologies": ["JavaScript", "WebAssembly", "PWA", "Android", "Cloudflare Workers"],
+    "url": "https://piopoc.github.io/arrocco/"
   }
 ]

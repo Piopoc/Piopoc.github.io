@@ -5,6 +5,7 @@ import Reveal from './Reveal'
 import styles from './Projects.module.css'
 
 function host(url: string) {
+  if (url.includes('piopoc.github.io')) return { name: '', icon: 'bi-box-arrow-up-right' }
   return url.includes('bitbucket.org')
     ? { name: 'Bitbucket', icon: 'bi-git' }
     : { name: 'GitHub', icon: 'bi-github' }
@@ -51,7 +52,7 @@ export default function Projects() {
                     <div className={styles.source}>
                       <span>
                         <i className={`bi ${h.icon}`} aria-hidden="true" />
-                        {t.projects.viewOn} {h.name}
+                        {h.name ? `${t.projects.viewOn} ${h.name}` : t.projects.openApp}
                       </span>
                       {'paper' in project && (
                         <a href={project.paper} target="_blank" rel="noopener noreferrer" className={styles.paper}>

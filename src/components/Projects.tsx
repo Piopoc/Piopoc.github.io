@@ -54,6 +54,7 @@ export default function Projects() {
                         <i className={`bi ${h.icon}`} aria-hidden="true" />
                         {h.name ? `${t.projects.viewOn} ${h.name}` : t.projects.openApp}
                       </span>
+                      {'ai' in project && <span>{t.projects.withAi}</span>}
                       {'paper' in project && (
                         <a href={project.paper} target="_blank" rel="noopener noreferrer" className={styles.paper}>
                           <i className="bi bi-file-earmark-text" aria-hidden="true" />

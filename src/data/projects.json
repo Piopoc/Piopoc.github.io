@@ -61,6 +61,7 @@
       "en": "A free chess app in Italian, designed for learning: opponents of every level, puzzles, lessons and game analysis with Stockfish. It also works offline on Android, iPad and desktop."
     },
     "technologies": ["JavaScript", "WebAssembly", "PWA", "Android", "Cloudflare Workers"],
-    "url": "https://piopoc.github.io/arrocco/"
+    "url": "https://piopoc.github.io/arrocco/",
+    "ai": true
   }
 ]

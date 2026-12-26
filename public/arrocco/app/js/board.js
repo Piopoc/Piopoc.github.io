@@ -145,7 +145,7 @@ export class Board {
   drawArrows() {
     this.L('arr').innerHTML = this.arr.map(([u, c]) => {
       const P = q => { const [x, y] = this.xy(q); return [x * 100 + 50, y * 100 + 50]; }, [x1, y1] = P(u.slice(0, 2)), [x2, y2] = P(u.slice(2, 4));
-      const d = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / d, uy = (y2 - y1) / d, ex = x2 - ux * 12, ey = y2 - uy * 12, bx = ex - ux * 42, by = ey - uy * 42, sx = x1 + ux * 28, sy = y1 + uy * 28;
+      const d = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / d, uy = (y2 - y1) / d, ex = x2 - ux * 12, ey = y2 - uy * 12, bx = ex - ux * 42, by = ey - uy * 42, t = d < 150 ? 6 : 28, sx = x1 + ux * t, sy = y1 + uy * t;
       return `<g class="ar ${c}"><line x1="${sx}" y1="${sy}" x2="${bx + ux * 4}" y2="${by + uy * 4}"/><path d="M${ex} ${ey}L${bx - uy * 28} ${by + ux * 28}L${bx + uy * 28} ${by - ux * 28}Z"/></g>`;
     }).join('');
   }

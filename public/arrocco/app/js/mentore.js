@@ -2,9 +2,11 @@
 import { load, tryMove, san, uciOf, today, plural, esc, $, sleep, pick, START } from './util.js';
 import { S, ganci, set, save, mark, addGame } from './state.js';
 import { review, categoria, errorsToPuzzles, BAD } from './coach.js';
-import { Solver, nextPuzzle, TH } from './puzzles.js';
+import { Solver, nextPuzzle, TH, vedi } from './puzzles.js';
+import { idea, altri } from './perche.js';
+import { tutor } from './tutor.js';
 import { Board } from './board.js';
-import { ic, toast, dialog } from './ui.js';
+import { ic, md, toast, dialog } from './ui.js';
 import { ALL } from './lessons.js';
 import { sound } from './sound.js';
 import { go } from './router.js';
@@ -61,13 +63,13 @@ export function riquadro() {
 export function allenamentoView(root) {
   const P = piano(); let dead = false, p, it, segnato; if (P.i >= P.it.length) return riepilogo(root, P);
   root.innerHTML = `<div class="stage"><div class="col"><div class="dots2" id="ds"></div><div class="turnbar" id="tb"></div><div class="bw"></div></div><div class="side"><div class="say" id="say" aria-live="polite"></div><div class="tools" id="tl"></div></div></div>`;
-  const bd = new Board($('.bw', root), {}), say = (c, t, x = '') => { $('#say', root).className = 'say ' + c; $('#say', root).innerHTML = `<div><p>${t}</p>${x}</div>`; };
+  const bd = new Board($('.bw', root), {}), say = (c, t, x = '') => { $('#say', root).className = 'say ' + c; $('#say', root).innerHTML = `${tutor(c || 'val')}<div><p>${t}</p>${x}</div>`; };
   const tools = fine => $('#tl', root).innerHTML = fine ? `<button data-t="next" class="pri">${ic('avanti')}<span>${P.i >= P.it.length ? 'Vedi com\'è andata' : 'Continua'}</span></button>` : `<button data-t="hint">${ic('idea')}<span>Aiuto</span></button><button data-t="sol">${ic('ok')}<span>Soluzione</span></button><button data-t="skip">${ic('avanti')}<span>Salta</span></button>`;
   const segna = ok => { if (segnato) return; segnato = true; if (it.k === 'e') { const e = S.errs.find(x => x.id === it.id); if (e) ripassa(e, ok); } else { esito(p.themes, ok ? 1 : 0); S.puz.seen[p.id] = ok ? 1 : 0; } if (ok) P.ok++; P.i++; P.ts = Date.now(); S.plan = P; mark('p'); if (P.i === P.it.length) mark('a'); };
   const sv = new Solver(bd, {
     ready(me) { tools(false); $('#tb', root).innerHTML = `<i class="${me}"></i><b>${me === 'w' ? 'Muove il Bianco' : 'Muove il Nero'}</b><span>${it.k === 'e' ? 'Dalle tue partite' : esc(CAT[it.c][0])}</span>`; say('', it.k === 'e' ? `Contro ${esc(p.vs)} qui avevi giocato <b>${san(p.played)}</b>. Trova di meglio.` : P.foc.includes(it.c) ? `Su misura: nelle ultime partite ${CAT[it.c][1]}. Trova la mossa migliore.` : 'Trova la mossa migliore.'); },
-    good() { say('ok', pick(['Giusto, continua.', 'Bene. E adesso?'])); }, bad(x, first) { if (first) segna(false); say('ko', `<b>${san(x.san)}</b> non è la mossa giusta. Riprova.`); },
-    solved(ok) { segna(ok); tools(true); say(ok ? 'ok' : '', ok ? pick(['Risolto!', 'Perfetto.', 'Colpo trovato!']) : sv.shown ? 'Ecco la soluzione: guardala bene, tornerà.' : 'Trovata, anche se non al primo colpo.', it.k === 'p' ? `<div class="chips sm">${p.themes.filter(t => TH[t] && !['middlegame', 'endgame', 'opening'].includes(t)).slice(0, 3).map(t => `<span>${TH[t]}</span>`).join('')}</div>` : ''); },
+    good(x, z) { say('ok', `${z ? `Giusto: ${z}. ` : ''}${pick(['Continua.', 'E adesso?'])}`); }, valida(x, g) { say('val', `${md(g.t)} Ma qui c'è una mossa ancora più forte: cercala.`); }, bad(x, first, g) { if (first) segna(false); say(g?.k === 'quasi' ? 'val' : 'ko', `${g ? md(g.t) : `<b>${san(x.san)}</b> non è la mossa giusta.`} Riprova.`, vedi(g)); },
+    solved(ok) { segna(ok); tools(true); say(ok ? 'ok' : 'val', ok ? pick(['Risolto!', 'Perfetto.', 'Colpo trovato!']) : sv.shown ? 'Ecco la soluzione: guardala bene, tornerà.' : 'Trovata, anche se non al primo colpo.', `<p class="idea">${md(sv.motivo())}</p>` + (it.k === 'p' ? `${idea(p.themes, TH)}<div class="chips sm">${altri(p.themes.filter(t => TH[t] && !['middlegame', 'endgame', 'opening'].includes(t))).map(t => `<span>${TH[t]}</span>`).join('')}</div>` : '')); },
   });
   let carico = false;
   async function next() { if (carico) return; carico = true; try { return await prossimo(); } finally { carico = false; } }
@@ -77,7 +79,7 @@ export function allenamentoView(root) {
     else try { p = await nextPuzzle({ rating: S.puz.rating - 60 + Math.random() * 120, theme: it.t }) || await nextPuzzle({ rating: S.puz.rating }); } catch { if (!dead) say('ko', 'Non riesco a caricare gli esercizi. Controlla la connessione.', '<button class="btn sm pri" data-t="next">Riprova</button>'); return; }
     if (!dead) sv.load(p);
   }
-  root.onclick = e => { const t = e.target.closest('[data-t]')?.dataset.t; if (!t || carico) return; if (t === 'next') next(); if (t === 'hint') { const x = sv.hint(); if (x) say('', x); } if (t === 'sol' && !sv.done) { segna(false); sv.solution(); } if (t === 'skip') { segna(false); next(); } }; next();
+  root.onclick = e => { const t = e.target.closest('[data-t]')?.dataset.t; if (!t || carico) return; if (t === 'next') next(); if (t === 'vedi') sv.mostra(); if (t === 'hint') { const x = sv.hint(); if (x) say('', x); } if (t === 'sol' && !sv.done) { segna(false); sv.solution(); } if (t === 'skip') { segna(false); next(); } }; next();
   return () => { dead = true; sv.tk = null; save('base'); };
 }
 function riepilogo(root, P) {

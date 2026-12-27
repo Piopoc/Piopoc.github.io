@@ -50,7 +50,7 @@ export function motifs(fen, u) {
   return out;
 }
 /** Differenza di materiale lungo la variante, dal lato di col. */
-function swing(fen, pv, col, n = 6) {
+export function swing(fen, pv, col, n = 6) {
   const c = load(fen); let d = 0, first = null, at = null, k = 0;
   for (const u of pv.slice(0, n)) { const m = tryMove(c, u); if (!m) break; k++; const s = m.color === col ? 1 : -1; if (m.captured) { d += s * VAL[m.captured]; if (s < 0 && !first) { first = m.captured; at = m.to; } } if (m.promotion) d += s * (VAL[m.promotion] - 1); }
   return { d, first, at, end: c, k };

@@ -8,6 +8,7 @@ import { archivia, CAT } from './mentore.js';
 import { leggi, zitto, haVoce } from './voce.js';
 import { ALL } from './lessons.js';
 import { ic, dialog, seg, evalBar, toast, keepSeen, md, onSeg } from './ui.js';
+import { giudica } from './perche.js';
 import { riquadroRegola } from './palestra.js';
 import { resText, whyText, startGame, TC } from './play.js';
 import { sound } from './sound.js';
@@ -108,8 +109,9 @@ export function analysisView(root, param) {
   async function tryRetry(u) {
     const { n, rv } = retry, sy = $('#say', root), c = load(n.p.fen), m = tryMove(c, u); if (!m) return; bd.set(c.fen(), { last: [m.from, m.to] }); moveSound(c, m); bd.color = null;
     let ok = u === rv.b; if (!ok) { const r = await search({ fen: c.fen(), go: 'depth 13 movetime 900' }).promise; if (dead || !r) return; const w = e => m.color === 'w' ? winPct(e) : 100 - winPct(e), b0 = n.p.p ? rvOf(n.p).e : rev.e0; ok = w(b0) - w(r.lines[0]) < 5; }
+    const gz = ok ? null : await giudica(n.p.fen, u); if (dead || retry?.n !== n) return;
     sound(ok ? 'giusto' : 'sbagliato'); if (ok) { retry = null; bd.color = 'both'; sy.className = 'say coach k-migliore'; sy.innerHTML = `<div class="sv kb migliore">✓</div><div><p><b>${san(m.san)}</b> va benissimo${u === rv.b ? ': è la scelta del motore' : ''}.</p><div class="btns"><button class="btn sm pri" data-t="key2">Prossimo momento chiave</button></div></div>`; }
-    else { sy.innerHTML = `<div class="sv kb errore">?</div><div><p><b>${san(m.san)}</b> non basta. Riprova.</p><div class="btns"><button class="btn sm" data-t="sol">Mostra la soluzione</button></div></div>`; setTimeout(() => { if (!dead && retry) { bd.set(n.p.fen); bd.color = 'both'; } }, 600); }
+    else { sy.innerHTML = `<div class="sv kb errore">?</div><div><p>${gz ? md(gz.t) : `<b>${san(m.san)}</b> non basta.`} Riprova.</p><div class="btns"><button class="btn sm" data-t="sol">Mostra la soluzione</button></div></div>`; setTimeout(() => { if (!dead && retry) { bd.set(n.p.fen); bd.color = 'both'; } }, 600); }
   }
   async function act(t, e) {
     if (retry && ['first', 'prev', 'next', 'last', 'key', 'sol', 'line'].includes(t)) { const n = retry.n; retry = null; bd.color = 'both'; if (t === 'sol') { to(n); return; } }

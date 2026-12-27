@@ -20,7 +20,7 @@ import { palestraView, storiaView, recupera } from './palestra.js';
 import { specchioView, fotografa } from './specchio.js';
 import { ninaView } from './nina.js';
 import { avviaAggiornamenti, rigaVersione, cerca } from './aggiorna.js';
-import { grado, pezziPercorso } from './percorso.js';
+import { grado } from './percorso.js';
 import { avviaConta, rigaConta, cambiaConta } from './conta.js';
 import { sound } from './sound.js';
 import { routes, render, go, back } from './router.js';
@@ -111,6 +111,6 @@ window.arroccoIndietro = () => { const d = $$('.dlg').at(-1); if (d) { d.end?.(u
 if (window.ArroccoApp) try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async t => window.ArroccoApp.copia(t) } }); } catch { }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => bars());
 $('#lk').onclick = () => go('aspetto'); $('#bk').innerHTML = ic('indietro'); $('#lk').innerHTML = ic('aspetto');
-recupera(); fotografa(); applyLook(); pezziPercorso(); render(); avviaAggiornamenti(); avviaConta(); const rivedi = () => setTimeout(() => analisiAutomatica(() => { if (['casa', 'progressi', 'profilo'].includes(document.body.dataset.view) && !document.querySelector('.dlg')) { const y = $('#v').scrollTop; render(); $('#v').scrollTop = y; } }), 1500); addEventListener('hashchange', rivedi); rivedi(); riprendi(); boot().catch(() => { });
+recupera(); fotografa(); applyLook(); render(); avviaAggiornamenti(); avviaConta(); const rivedi = () => setTimeout(() => analisiAutomatica(() => { if (['casa', 'progressi', 'profilo'].includes(document.body.dataset.view) && !document.querySelector('.dlg')) { const y = $('#v').scrollTop; render(); $('#v').scrollTop = y; } }), 1500); addEventListener('hashchange', rivedi); rivedi(); riprendi(); boot().catch(() => { });
 avvia(() => { applyLook(); if (['casa', 'problemi', 'impara', 'analisi', 'profilo', 'aspetto'].includes(document.body.dataset.view) && !document.querySelector('.dlg') && !document.body.classList.contains('focus')) { const y = $('#v').scrollTop; render(); $('#v').scrollTop = y; } });
 connect(() => { applyLook(); if (['casa', 'problemi', 'impara', 'profilo'].includes(document.body.dataset.view)) render(); });

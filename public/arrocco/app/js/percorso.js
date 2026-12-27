@@ -2,7 +2,6 @@
 import { $, $$, esc, sleep, plural } from './util.js';
 import { S, save } from './state.js';
 import { UNITS, ALL } from './lessons.js';
-import { pieceSet } from './board.js';
 import { ic, dialog } from './ui.js';
 import { sound } from './sound.js';
 import { go } from './router.js';
@@ -24,27 +23,25 @@ export const stelle = id => Math.min(SOSTA, S.eg['so-' + id] || 0);
 export function posto(nx) { if (!nx) return { g: GRADI.length - 1, n: NODI.at(-1).length - 1, tutto: true }; const g = GRADI.findIndex(x => x.u.includes(nx.unit)); return { g, n: NODI[g].findIndex(n => n.l?.id === nx.id) }; }
 export const grado = nx => GRADI[posto(nx).g];
 
-let messo; /** I pezzi del percorso sono sempre gli stessi, qualunque set si usi in partita. */
-export const pezziPercorso = () => messo ||= pieceSet('avorio').then(o => { const st = document.createElement('style'); st.textContent = Object.entries(o).filter(([k]) => k[0] === 'w').map(([k, u]) => `.av-${k[1]}{background-image:${u}}`).join(''); document.head.append(st); if (!o.wP) messo = null; });
 const K = 'arrocco-passo', leggi = () => { try { return JSON.parse(localStorage.getItem(K)); } catch { return null; } }, scrivi = p => { try { localStorage.setItem(K, JSON.stringify(p)); } catch { } };
 const fermo = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 const PEZ = { torre: 'R', alfiere: 'B', donna: 'Q', re: 'K', cavallo: 'N', pedone: 'P' }, ICO = { u1: 'impara', u2: 'idea', u3: 'fuoco', u4: 'finali', u5: 'posizione', u6: 'fuoco', u7: 'finali', u8: 'analisi' };
 
 /** Disegna il percorso in box. nx: prossima lezione. */
 export function percorso(box, nx) {
-  pezziPercorso(); const qui = posto(nx), prima = leggi(); let gi = qui.g, sel, vivo = true; const Z = [];
+  const qui = posto(nx), prima = leggi(); let gi = qui.g, sel, vivo = true; const Z = [];
   const completo = g => GRADI[g].u.every(u => u.les.every(fatta));
   box.innerHTML = `<div class="gradi" role="group" aria-label="Gradi">${GRADI.map((g, i) => `<button data-gr="${i}" class="${completo(i) ? 'ok' : ''}"><i class="pzb av-${g.p}"></i><small>${g.nome}</small></button>`).join('')}</div><p class="gtx" id="gtx"></p><div class="iso" id="iso"></div><div class="tappa" id="tappa" aria-live="polite"></div>`;
   const iso = $('#iso', box), px = (n, H) => [`calc(50% + ${n.x} * var(--u))`, `calc(${H - n.y} * var(--h))`];
 
   function disegna(g, dove) {
-    gi = g; const N = NODI[g], G = GRADI[g], top = N.at(-1).y + 3, H = top, set = new Set(N.map(n => n.x + ',' + n.y)); $$('[data-gr]', box).forEach(b => b.setAttribute('aria-pressed', +b.dataset.gr === g));
+    gi = g; const N = NODI[g], G = GRADI[g], top = N.at(-1).y + 4, H = top, set = new Set(N.map(n => n.x + ',' + n.y)); $$('[data-gr]', box).forEach(b => b.setAttribute('aria-pressed', +b.dataset.gr === g));
     const k = G.u.flatMap(u => u.les), f = k.filter(fatta).length; $('#gtx', box).innerHTML = `<b>${G.nome}</b> ${G.u.map(u => u.name).join(' e ')}, ${f} su ${k.length}`;
     let q = ''; for (let y = -3; y <= top + 2; y++) for (let x = -5; x <= 5; x++) if ((x - N[0].x + y) % 2 === 0) { const a = (y + 40) % 2; q += `<path class="${a ? 'a' : 'b'}" d="M${x * 50} ${(H - y) * 31 - 31}l50 31l-50 31l-50-31z"/>`; }
     // Pezzi bianchi ai lati, solo dove non coprono una tappa.
     const D = []; for (let y = N[0].y + 1; y < top - 2 && D.length < 7; y++) for (const x of (D.length % 2 ? [2, -2, 1, -1, 0] : [-2, 2, -1, 1, 0])) { if ((x - N[0].x + y) % 2 !== 0) continue; if ([[0, 0], [0, 2], [0, 1], [1, 1], [-1, 1], [0, 3]].some(([a, b]) => set.has((x + a) + ',' + (y + b))) || D.some(d => Math.abs(d.y - y) < 4)) continue; D.push({ x, y, p: 'RBNQK'.replace(G.p, '')[(D.length * 3 + g) % (g ? 4 : 5)] }); break; }
     const cur = N[dove];
-    iso.style.setProperty('--r', H + 1.4); iso.innerHTML = `<svg class="terra" viewBox="-250 0 500 ${(H + 1.4) * 31}" preserveAspectRatio="xMidYMin slice" aria-hidden="true">${q}</svg>${[...N.map((n, i) => ({ y: n.y, h: tappa(n, i, i === dove && g === qui.g, H) })), ...D.map(d => { const [l, t] = px(d, H); return { y: d.y - .1, h: `<i class="orn pzb av-${d.p}" style="left:${l};top:${t}"></i>` }; })].sort((a, b) => b.y - a.y).map(x => x.h).join('')}${g === qui.g ? `<i class="mio" id="mio"><i class="pzb av-${G.p}"></i></i>` : ''}`;
+    iso.style.setProperty('--r', H + 1.4); iso.innerHTML = `<svg class="terra" viewBox="-250 0 500 ${(H + 1.4) * 31}" preserveAspectRatio="xMidYMin slice" aria-hidden="true">${q}</svg>${[...N.map((n, i) => ({ y: n.y, h: tappa(n, i, i === dove && g === qui.g, H) })), ...D.map(d => { const [l, t] = px(d, H); return { y: d.y - .1, h: `<i class="orn p3-${d.p}" style="left:${l};top:${t}"></i>` }; })].sort((a, b) => b.y - a.y).map(x => x.h).join('')}${g === qui.g ? `<i class="mio" id="mio"><i class="p3 p3-${G.p}"></i></i>` : ''}`;
     if (cur) metti(cur, H); scegli(g === qui.g ? dove : Math.max(0, N.findIndex(n => n.t === 'l' && !fatta(n.l))));
   }
   function tappa(n, i, on, H) {
@@ -62,7 +59,7 @@ export function percorso(box, nx) {
   }
   /** Fa camminare il pezzo di tappa in tappa. */
   async function cammina(g, da, a) {
-    const N = NODI[g], H = N.at(-1).y + 3, io = $('#mio', iso); if (!io) return; const inizio = Math.max(da, a - 5); metti(N[inizio], H); mostra('auto'); await sleep(350);
+    const N = NODI[g], H = N.at(-1).y + 4, io = $('#mio', iso); if (!io) return; const inizio = Math.max(da, a - 5); metti(N[inizio], H); mostra('auto'); await sleep(350);
     for (let i = inizio + 1; i <= a && vivo; i++) { const q0 = io.getBoundingClientRect(); metti(N[i], H); const q1 = io.getBoundingClientRect(), dx = q0.left - q1.left, dy = q0.top - q1.top, su = g === 1 ? 46 : 20; mostra('smooth'); sound('mossa'); await io.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: `translate(${dx / 2}px,${dy / 2 - su}px)`, easing: 'ease-in' }, { transform: 'none' }], { duration: 380, easing: 'ease-out' }).finished.catch(() => { }); }
   }
   const mostra = b => { const v = $('#v'), io = $('#mio', iso); if (!io) return; const r = io.getBoundingClientRect(), q = v.getBoundingClientRect(), T = $('#tappa', box).offsetHeight; if (b === 'auto' || r.top < q.top + 70 || r.bottom > q.bottom - T - 30) v.scrollTo({ top: Math.max(0, v.scrollTop + r.top - q.top - q.height * .5), behavior: b }); };

@@ -9,7 +9,7 @@ export const BOARDS = {
   notte: ['Notte', '#8089a0', '#3d455c'], ghiaccio: ['Ghiaccio', '#f3fafc', '#9cc3d2'], sabbia: ['Sabbia', '#f6ead0', '#cfae78'],
   lavanda: ['Lavanda', '#edeafb', '#8c7cc3'], inchiostro: ['Inchiostro', '#ffffff', '#b9b9bd'], ciliegia: ['Ciliegia', '#f7dcd9', '#a33b47'],
 };
-export const PIECES = { cburnett: 'Classici', merida: 'Merida', chessnut: 'Tornio', fantasy: 'Fantasia', celtic: 'Celtici', spatial: 'Spaziali', rhosgfx: 'Tondi', 'kiwen-suwi': 'Moderni' };
+export const PIECES = { avorio: 'Avorio', cburnett: 'Classici', merida: 'Merida', chessnut: 'Tornio', fantasy: 'Fantasia', celtic: 'Celtici', spatial: 'Spaziali', rhosgfx: 'Tondi', 'kiwen-suwi': 'Moderni' };
 const cache = {};
 export function pieceSet(name) {
   return cache[name] ||= fetch(`pieces/${name}.json`).then(r => r.json()).then(o => {

@@ -1,3 +1,3 @@
 // Versione dell'app e novità mostrate dopo l'aggiornamento.
-export const V = '1.7.1';
-export const NOVITA = ["Analisi su computer: la scacchiera resta ferma mentre scorri il riepilogo", "Analisi su telefono: se tocchi il grafico, torni alla scacchiera"];
+export const V = '1.8';
+export const NOVITA = ["Il percorso è una scacchiera: il tuo pezzo avanza a ogni lezione e, a fine grado, si trasforma. Dal pedone al re", "Soste facoltative con tre problemi sul tema appena studiato: se le finisci, prendi la stella", "Un nuovo set di pezzi, Avorio, disegnato per Arrocco: lo scegli da Aspetto"];

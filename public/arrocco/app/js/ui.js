@@ -50,3 +50,9 @@ export function spark(v, w = 280, hgt = 64) {
   return `<svg class="spark" viewBox="0 0 ${w} ${hgt}" preserveAspectRatio="none" aria-hidden="true"><path class="a" d="${d}L${w - 4} ${hgt}L4 ${hgt}Z"/><path class="l" d="${d}"/></svg>`;
 }
 export { fmtClock };
+
+/** Spiega le mosse programmate le prime volte, e dice quando non si possono più giocare. */
+export function avvisaCoda(n, ko) {
+  if (ko) return toast('Mossa programmata annullata'); if (n !== 1) return; let k = 0; try { k = +localStorage.getItem('arrocco-coda') || 0; localStorage.setItem('arrocco-coda', k + 1); } catch { }
+  if (k < 2) toast('Mossa programmata. Per annullarla tocca una casa vuota');
+}

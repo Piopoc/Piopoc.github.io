@@ -8,7 +8,7 @@ import { classify, explain, CLS, motifs, firstSan, piani } from './coach.js';
 import { leggi, zitto } from './voce.js';
 import { aiuti, pesaAiuti, minaccia, testoAiuti, livello, allaPari, esitoRivincita, promemoria, aggiornaTappe } from './palestra.js';
 import { disponibili } from './specchio.js';
-import { ic, dialog, seg, onSeg, evalBar, captured, pbar, myAv, myName, strip, keepSeen, toast } from './ui.js';
+import { ic, dialog, seg, onSeg, evalBar, avvisaCoda, captured, pbar, myAv, myName, strip, keepSeen, toast } from './ui.js';
 import { sound } from './sound.js';
 import { go, swap, render } from './router.js';
 
@@ -63,11 +63,11 @@ export function gameView(root) {
   let domanda = null, c = load(g.start); g.moves.forEach(m => c.move(m)); let view = g.moves.length, dead = false, over = false, thinking = null, evals = {}, coachJob = null, tick, lastT = performance.now(), paused = false;
   root.innerHTML = `<div class="stage game"><div class="col">${pbar(avatar(bot), bot.name, bot.elo, 'opp')}<div id="ev"></div><div class="bw ${blind ? 'blind' : ''}"></div>${pbar(myAv(), myName(), S.cpu?.n ? Math.round(S.cpu.r) : '', 'mee')}</div>
   <div class="side"><div class="strip" id="strip"></div><div class="say" id="say" aria-live="polite"></div><div class="tools"><button data-t="menu">${ic('altro')}<span>Opzioni</span></button>${free ? `${H.consigli ? `<button data-t="hint">${ic('idea')}<span>Aiuto</span></button>` : ''}<button data-t="undo">${ic('annulla')}<span>Ritira</span></button>` : `<button data-t="draw">${ic('patta')}<span>Patta</span></button><button data-t="resign">${ic('resa')}<span>Resa</span></button>`}<button data-t="prev" aria-label="Mossa precedente">${ic('indietro')}<span>Indietro</span></button><button data-t="next" aria-label="Mossa successiva">${ic('avanti')}<span>Avanti</span></button></div></div></div>`;
-  const bd = new Board($('.bw', root), { flip: me === 'b', color: me, premove: true, onMove: u => user(u) }), eb = H.barra && set().evalbar ? evalBar() : null; if (eb) { $('#ev', root).append(eb.el); eb.set({ cp: 0 }, me === 'b'); }
+  const bd = new Board($('.bw', root), { flip: me === 'b', color: me, premove: true, onCoda: avvisaCoda, onMove: u => user(u) }), eb = H.barra && set().evalbar ? evalBar() : null; if (eb) { $('#ev', root).append(eb.el); eb.set({ cp: 0 }, me === 'b'); }
   const say = (t, cls = '', extra = '') => { root.classList.toggle('pausa', paused || /data-t="(retry|nessuno)"/.test(extra)); $('#say', root).className = 'say ' + cls; $('#say', root).innerHTML = `<div class="sv">${avatar(bot)}</div><div><p>${t}</p>${extra}</div>`; if (H.commento && set().voce) leggi(t); };
   const at = n => { const x = load(g.start); let m; g.moves.slice(0, n).forEach(s => m = x.move(s)); return [x, m]; };
   function draw(anim = true) {
-    const [x, m] = at(view), live = view === g.moves.length; bd.color = live && !over ? me : null; bd.set(x.fen(), { anim, last: m && [m.from, m.to] });
+    const [x, m] = at(view), live = view === g.moves.length; bd.color = live && !over ? me : null; if (!live) bd.annulla(false, true); bd.set(x.fen(), { anim, last: m && [m.from, m.to] });
     $('#strip', root).innerHTML = strip(g.moves, view, load(g.start).moveNumber(), load(g.start).turn() === 'b'); keepSeen($('#strip', root));
     $('#opp .cap', root).innerHTML = captured(x, cpu); $('#mee .cap', root).innerHTML = captured(x, me); clocks();
   }
@@ -86,8 +86,8 @@ export function gameView(root) {
     const m = tryMove(c, u); if (!m) return null; if (g.clk && g.moves.length >= g.pre + 1) g.clk[m.color] += g.inc; g.moves.push(m.san); view = g.moves.length; bd.arrows([]); draw(); moveSound(c, m); save(); return m;
   }
   const evalAt = (fen, depth = 11) => evals[fen] ||= search({ fen, go: `depth ${depth} movetime 700`, multipv: 2 }).promise.then(r => { if (!r) delete evals[fen]; return r; });
-  async function user(u) {
-    if (over || thinking || paused || view !== g.moves.length || c.turn() !== me) return; if (set().confirm && !g.clk) { bd.arrows([[u, 'g']]); const ok = await dialog('Confermi la mossa?', '', [['Gioca', true, 'pri'], ['Annulla', false]]); bd.arrows([]); if (!ok) return; }
+  async function user(u, prog) {
+    if (over || thinking || paused || view !== g.moves.length || c.turn() !== me) return; if (set().confirm && !g.clk && !prog) { bd.arrows([[u, 'g']]); const ok = await dialog('Confermi la mossa?', '', [['Gioca', true, 'pri'], ['Annulla', false]]); bd.arrows([]); if (!ok) return; }
     const f0 = c.fen(), m = apply(u); if (!m) return; const r = check(); if (r) return end(r);
     if (assist) {
       const tok = thinking = {}, f1 = c.fen(), a = await evalAt(f0), b = a && await evalAt(f1); if (dead || over || thinking !== tok) return; if (!a || !b) { thinking = null; return cpuTurn(); }
@@ -108,7 +108,7 @@ export function gameView(root) {
     const n = g.moves.length, want = g.clk ? clamp(g.clk[cpu] / 45, 150, 3500) * (.5 + Math.random()) : n < 10 ? 450 : 500 + Math.random() * 900; await sleep(Math.max(0, want - (performance.now() - t0)));
     if (dead || over || thinking !== job) return; thinking = null; $('#opp', root).classList.remove('think'); if (!u) return; view = g.moves.length;
     const f0 = c.fen(), m = apply(u); if (!m) return; const r = check(); if (r) return end(r);
-    const pre = bd.takePre(); if (pre) return void setTimeout(() => user(pre), 80); if (H.domande && !g.clk && chiedi(f0)) { if (eb) evalAt(c.fen()).then(b => { if (!dead && b) eb.set(b.lines[0], me === 'b'); }); return; }
+    const pre = bd.takePre(); if (pre) return void setTimeout(() => user(pre, true), 80); if (H.domande && !g.clk && chiedi(f0)) { if (eb) evalAt(c.fen()).then(b => { if (!dead && b) eb.set(b.lines[0], me === 'b'); }); return; }
     if (assist) { const n1 = g.moves.length, b = await evalAt(c.fen()); if (!dead && b && !over && g.moves.length === n1) { eb?.set(b.lines[0], me === 'b'); if (c.turn() === me && H.commento) { const mo = motifs(f0, u).filter(x => !/^(cambia|sviluppa)/.test(x)); if (mo.length) say(`${esc(san(m.san))}: ${esc(mo.slice(0, 2).join(' e '))}.`); } } }
     else if (m.captured && 'qrbn'.includes(m.captured) && Math.random() < .35) say(pick(['Questo lo prendo io.', 'Grazie, non serviva più?', 'Un pezzo in meno.', 'Interessante scambio.']));
     else if (c.isCheck() && Math.random() < .4) say(pick(['Scacco.', 'Attento al re.']));
@@ -123,7 +123,7 @@ export function gameView(root) {
     sound(ok ? 'giusto' : 'sbagliato'); say(ok ? (L.length ? `Esatto: ${N}. Adesso scegli come rispondere.` : 'Esatto, nessun pericolo. Pensa al tuo piano.') : L.length ? `Attento: in pericolo c'è ${N}.` : 'Tranquillo, qui nessun pezzo è in pericolo.', ok ? 'ok' : 'ko'); save();
   }
   async function end(res) {
-    if (over) return; over = true; thinking?.cancel?.(); thinking = null; g.res = res; g.end = Date.now(); bd.pre = null; draw(false); const won = res.win === me, drawn = !res.win; sound(won ? 'vittoria' : 'fine');
+    if (over) return; over = true; thinking?.cancel?.(); thinking = null; g.res = res; g.end = Date.now(); bd.annulla(false, true); draw(false); const won = res.win === me, drawn = !res.win; sound(won ? 'vittoria' : 'fine');
     const { byPos } = await openings(); if (g.start === START) { const x = load(START); for (const m of g.moves.slice(0, 30)) { x.move(m); const o = byPos.get(epd(x.fen())); if (o) g.op = o.name; } }
     let d = null; if (g.mode === 'sfida' && ['classica', 'cieca', '960'].includes(g.variant)) { const p = S.cpu ||= { r: 800, n: 0 }, ex = 1 / (1 + 10 ** ((bot.elo - p.r) / 400)), k = p.n < 10 ? 80 : 28; d = Math.round(k * ((won ? 1 : drawn ? .5 : 0) - ex)); p.r = Math.max(100, p.r + d); p.n++; g.rt = p.r; }
     const fr = esitoRivincita(g) || pesaAiuti(g, Math.ceil((g.moves.length - g.pre) / 2)); domanda = null; bd.o.onTap = null; const { help, dom, avv, aiu, ...rec } = g; S.cur = null; addGame({ ...rec }); aggiornaTappe(); mark('g'); if (won) mark('w');
@@ -139,7 +139,8 @@ export function gameView(root) {
     if (t === 'nessuno') return rispondi(null); if (domanda && ['hint', 'undo'].includes(t)) return toast('Prima rispondi alla domanda');
     if (over) { if (t === 'menu') return menu(); if (t === 'undo' || t === 'hint') toast('La partita è finita'); return; }
     if (t === 'goon') { paused = false; draw(); say('Va bene, si continua.'); return cpuTurn(); }
-    if (t === 'undo' || t === 'retry') {
+    if (t === 'undo' && bd.annulla()) return; if (t === 'undo' || t === 'retry') {
+      bd.annulla(false, true);
       if (g.moves.length <= g.pre) return toast('Niente da ritirare'); thinking?.cancel?.(); thinking = null; paused = false; $('#opp', root).classList.remove('think');
       do { g.moves.pop(); c.undo(); } while (g.moves.length > g.pre && c.turn() !== me); view = g.moves.length; g.help++; bd.arrows([]); draw(); save(); say('Mossa ritirata. Ripensaci con calma.'); if (c.turn() !== me) cpuTurn(); return;
     }

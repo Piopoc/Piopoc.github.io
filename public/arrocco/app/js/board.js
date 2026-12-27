@@ -1,5 +1,5 @@
 // Scacchiera: disegno, trascinamento, tocco, frecce, promozione.
-import { load, h, $, uciOf } from './util.js';
+import { load, h, $, $$, uciOf } from './util.js';
 import { S, set } from './state.js';
 import { sound } from './sound.js';
 
@@ -26,7 +26,7 @@ const F = 'abcdefgh';
 export class Board {
   /** o: {fen, flip, color:'w'|'b'|'both'|null, onMove(uci, move), free:bool} */
   constructor(host, o = {}) {
-    this.o = o; this.flip = !!o.flip; this.color = o.color ?? null; this.pcs = []; this.arr = []; this.marks = []; this.pre = null;
+    this.o = o; this.flip = !!o.flip; this.color = o.color ?? null; this.pcs = []; this.arr = []; this.marks = []; this.coda = []; this.V = null;
     this.el = h(`<div class="board" role="application" aria-label="Scacchiera"><div class="hl"></div><div class="crd" aria-hidden="true"></div><div class="onde"></div><div class="pcs"></div><svg class="arr" viewBox="0 0 800 800" aria-hidden="true"></svg><div class="dots"></div></div>`);
     host.append(this.el); this.L = k => $('.' + k, this.el);
     this.el.addEventListener('pointerdown', e => this.down(e)); this.el.addEventListener('pointermove', e => this.move(e));
@@ -39,9 +39,9 @@ export class Board {
     const r = this.el.getBoundingClientRect(); let x = Math.floor((e.clientX - r.left) / r.width * 8), y = Math.floor((e.clientY - r.top) / r.height * 8);
     if (x < 0 || y < 0 || x > 7 || y > 7) return null; if (this.flip) { x = 7 - x; y = 7 - y; } return F[x] + (8 - y);
   }
-  place(p) { const [x, y] = this.xy(p.sq); p.el.style.transform = `translate(${x * 100}%,${y * 100}%)${p.giu ? ' rotate(78deg)' : ''}`; }
+  place(p) { const [x, y] = this.xy(p.vq || p.sq); p.el.style.transform = `translate(${x * 100}%,${y * 100}%)${p.giu ? ' rotate(78deg)' : ''}`; }
   set(fen, { anim = true, last = null, quiet = false } = {}) {
-    this.fen = fen; this.c = load(fen); this.last = last; this.sel = null;
+    const sel0 = this.o.premove && this.sel, p0 = sel0 && this.get(sel0); this.fen = fen; this.c = load(fen); this.last = last; this.sel = null;
     const want = []; for (const row of this.c.board()) for (const p of row) if (p) want.push({ sq: p.square, k: p.color + p.type.toUpperCase() });
     const old = this.pcs, keep = [], rest = [];
     for (const w of want) { const i = old.findIndex(p => p.sq === w.sq && p.k === w.k); if (i >= 0) keep.push(old.splice(i, 1)[0]); else rest.push(w); }
@@ -49,11 +49,12 @@ export class Board {
     const ms = anim ? set().anim : 0; this.el.style.setProperty('--an', ms + 'ms');
     for (const w of rest) {
       let b = -1, bd = 99; old.forEach((p, i) => { const same = p.k === w.k || (last && p.sq === last[0] && w.sq === last[1]); if (same && D(p.sq, w.sq) < bd) { bd = D(p.sq, w.sq); b = i; } });
-      if (b >= 0) { const p = old.splice(b, 1)[0]; if (p.k !== w.k) { p.el.className = 'pc ' + w.k; p.k = w.k; } p.sq = w.sq; p.el.classList.add('mv'); this.place(p); keep.push(p); }
+      if (b >= 0) { const p = old.splice(b, 1)[0]; if (p.k !== w.k) { p.el.className = 'pc ' + w.k; p.k = w.k; } p.sq = w.sq; p.vq = null; p.el.classList.add('mv'); this.place(p); keep.push(p); }
       else { const el = h(`<div class="pc ${w.k}"></div>`); const p = { ...w, el }; this.L('pcs').append(el); this.place(p); keep.push(p); }
     }
     old.forEach(p => { if (ms) { p.el.classList.add('out'); setTimeout(() => p.el.remove(), ms); } else p.el.remove(); });
     this.pcs = keep; setTimeout(() => keep.forEach(p => p.el.classList.remove('mv')), ms + 30);
+    this.virtuale(); if (p0 && this.mine(sel0) && this.get(sel0).type === p0.type) this.sel = sel0;
     this.paint(); this.scacco(anim);
   }
   /** Lo scacco si vede: il re trema, chi dà scacco si illumina; col matto il re cade. */
@@ -62,7 +63,7 @@ export class Board {
     const k = this.c.isCheck() && this.c.findPiece({ type: 'k', color: this.c.turn() })[0]; if (!k) { this.sk = null; return; }
     const nuovo = this.sk !== this.fen, re = this.pcs.find(p => p.sq === k), matto = this.c.isCheckmate(), an = set().anim, calmo = matchMedia('(prefers-reduced-motion:reduce)').matches; this.sk = this.fen; if (!re) return;
     if (matto) { re.giu = true; this.place(re); } if (!anim || !nuovo || calmo) return;
-    const muovi = (p, f, o) => { const [x, y] = this.xy(p.sq), b = `translate(${x * 100}%,${y * 100}%)`; p.el.animate?.(f.map(([at, t]) => ({ offset: at, transform: `${b} ${t}` })), { delay: an, fill: matto && p === re ? 'backwards' : 'none', ...o }); };
+    const muovi = (p, f, o) => { const [x, y] = this.xy(p.vq || p.sq), b = `translate(${x * 100}%,${y * 100}%)`; p.el.animate?.(f.map(([at, t]) => ({ offset: at, transform: `${b} ${t}` })), { delay: an, fill: matto && p === re ? 'backwards' : 'none', ...o }); };
     const chi = this.c.attackers(k, this.c.turn() === 'w' ? 'b' : 'w'); this.L('onde').innerHTML = this.sqDiv(k, 'onda') + chi.map(q => this.sqDiv(q, 'onda da')).join('');
     clearTimeout(this.to); this.to = setTimeout(() => { this.L('onde').innerHTML = ''; }, 1500 + an);
     for (const p of this.pcs) if (chi.includes(p.sq)) muovi(p, [[0, 'scale(1)'], [.5, 'scale(1.16)'], [1, 'scale(1)']], { duration: 420 });
@@ -80,33 +81,33 @@ export class Board {
   sqDiv(sq, cls, inner = '') { const [x, y] = this.xy(sq); return `<b class="${cls}" style="left:${x * 12.5}%;top:${y * 12.5}%">${inner}</b>`; }
   paint() {
     let s = ''; if (this.last && set().last) s += this.last.map(q => this.sqDiv(q, 'last')).join('');
-    if (this.pre) s += [this.pre.slice(0, 2), this.pre.slice(2, 4)].map(q => this.sqDiv(q, 'prem')).join('');
+    if (this.coda.length) { const a = new Set(this.coda.map(m => m.a).filter(q => this.V?.get(q)?.color === this.color)); s += [...new Set(this.coda.flatMap(m => [m.da, m.a]))].filter(q => !a.has(q)).map(q => this.sqDiv(q, 'prem da')).join('') + [...a].map(q => this.sqDiv(q, 'prem' + (q === this.nuova ? ' nu' : ''))).join(''); }
     for (const [q, c] of this.marks) s += this.sqDiv(q, 'mark ' + (c || ''));
-    if (this.sel) s += this.sqDiv(this.sel, 'sel');
+    if (this.sel) s += this.sqDiv(this.sel, this.attesa() ? 'prem sl' : 'sel');
     const k = this.c.findPiece({ type: 'k', color: this.c.turn() })[0]; if (k && this.c.isCheck()) s += this.sqDiv(k, 'chk');
     this.L('hl').innerHTML = s; let d = '';
-    if (this.sel && set().legal) for (const m of this.dests(this.sel)) d += this.sqDiv(m, this.c.get(m) ? 'ring' : 'dot');
+    if (this.sel && set().legal) for (const m of this.dests(this.sel)) d += this.sqDiv(m, (this.get(m) ? 'ring' : 'dot') + (this.attesa() ? ' pr' : ''));
+    if (this.coda.length > 1) { const n = {}; this.coda.forEach((m, i) => n[m.a] = i + 1); for (const q in n) d += this.sqDiv(q, 'num2', `<i>${n[q]}</i>`); }
     if (this.badge) d += this.sqDiv(this.badge[0], 'bdg ' + this.badge[1], this.badge[2]);
     this.L('dots').innerHTML = d;
   }
   dests(sq) {
-    if (this.o.dests) return this.o.dests(sq);
+    if (this.o.dests) return this.o.dests(sq); if (this.attesa()) return this.possibili(sq);
     const p = this.c.get(sq); if (!p || p.color !== this.c.turn()) return [];
     return [...new Set(this.c.moves({ square: sq, verbose: true }).map(m => m.to))];
   }
   /** Re scelto e poi torre toccata: è un arrocco, se è legale. */
   torre(k, t) { const a = this.c.get(k), b = this.c.get(t); return !this.o.dests && this.myTurn() && a?.type === 'k' && b?.type === 'r' && a.color === b.color && this.c.moves({ square: k, verbose: true }).some(m => m.san.startsWith('O') && m.to[0] === (t[0] > k[0] ? 'g' : 'c')); }
-  mine(sq) { const p = this.c.get(sq); return p && (this.color === 'both' ? p.color === this.c.turn() : p.color === this.color); }
+  mine(sq) { const p = this.get(sq); return p && (this.color === 'both' ? p.color === this.c.turn() : p.color === this.color); }
   myTurn() { return this.color === 'both' || this.color === this.c.turn(); }
   down(e) {
     if (e.button > 0 || this.promo) return; const sq = this.at(e); if (!sq) return;
     this.o.onTap?.(sq); if (!this.color) return;
-    if (this.pre) { this.pre = null; this.paint(); }
     if (this.sel && this.torre(this.sel, sq)) { const f = this.sel; this.sel = null; this.paint(); return this.attempt(f, sq); }
     if (this.sel && this.sel !== sq && !(this.mine(sq) && !this.dests(this.sel).includes(sq))) { const f = this.sel; this.sel = null; this.paint(); return this.attempt(f, sq); }
-    if (!this.mine(sq)) { this.sel = null; return this.paint(); }
+    if (!this.mine(sq)) { if (!this.sel && this.coda.length) return this.annulla(); this.sel = null; return this.paint(); }
     e.preventDefault(); this.was = this.sel === sq; this.sel = sq; this.paint();
-    const p = this.pcs.find(x => x.sq === sq); this.drag = { p, sq, x: e.clientX, y: e.clientY, on: false }; try { this.el.setPointerCapture(e.pointerId); } catch { }
+    const p = this.pcs.find(x => (x.vq || x.sq) === sq && !x.via); if (!p) return; this.drag = { p, sq, x: e.clientX, y: e.clientY, on: false }; try { this.el.setPointerCapture(e.pointerId); } catch { }
   }
   move(e) {
     const d = this.drag; if (!d) return; if (!d.on && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
@@ -123,7 +124,7 @@ export class Board {
     else if (this.was) { this.sel = null; this.paint(); }
   }
   async attempt(from, to, dragged) {
-    if (!this.myTurn()) { if (set().premove && this.o.premove) { this.pre = from + to; this.paint(); } return; }
+    if (!this.myTurn()) { if (this.attesa() && this.dests(from).includes(to)) this.programma(from, to, dragged); return; }
     if (this.o.dests) { if (this.o.dests(from).includes(to)) this.o.onMove(from + to, null, dragged); return; }
     // toccare la torre per arroccare
     const k = this.c.get(from), t = this.c.get(to); if (k?.type === 'k' && t?.type === 'r' && t.color === k.color) to = (to[0] > from[0] ? 'g' : 'c') + from[1];
@@ -132,8 +133,49 @@ export class Board {
     if (dragged) this.pcs.find(p => p.sq === from)?.el.classList.add('nomv');
     this.o.onMove?.(uciOf(m), m, dragged); this.pcs.forEach(p => p.el.classList.remove('nomv'));
   }
-  /** Esegue la premossa se è legale; ritorna l'uci. */
-  takePre() { const p = this.pre; this.pre = null; if (!p) return null; const m = this.c.moves({ verbose: true }).find(m => m.from + m.to === p && (!m.promotion || m.promotion === 'q')); this.paint(); return m ? uciOf(m) : null; }
+  /** Mentre tocca all'altro si possono programmare le proprie mosse, anche più di una. */
+  attesa() { return !!this.o.premove && !!this.color && this.color !== 'both' && !this.myTurn() && !!set().premove && !this.c.isGameOver(); }
+  /** Il pezzo su una casa, contando le mosse già programmate. */
+  get(sq) { return this.V ? this.V.get(sq) : this.c.get(sq); }
+  /** Dove un pezzo può arrivare di suo: la scacchiera può cambiare prima che tocchi a te, quindi i pezzi in mezzo non contano. */
+  possibili(sq) {
+    const p = this.get(sq); if (!p || p.color !== this.color) return []; const x = F.indexOf(sq[0]), y = +sq[1], o = [], su = p.color === 'w' ? 1 : -1, base = p.color === 'w' ? 1 : 8;
+    const add = (a, b) => a >= 0 && a < 8 && b > 0 && b < 9 && o.push(F[a] + b), raggi = L => L.forEach(([a, b]) => { for (let i = 1; i < 8; i++) add(x + a * i, y + b * i); }), R = [[1, 0], [-1, 0], [0, 1], [0, -1]], D = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+    if (p.type === 'p') { add(x, y + su); if (y === base + su) add(x, y + 2 * su); add(x - 1, y + su); add(x + 1, y + su); }
+    if (p.type === 'n') [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]].forEach(([a, b]) => add(x + a, y + b));
+    if ('rq'.includes(p.type)) raggi(R); if ('bq'.includes(p.type)) raggi(D);
+    if (p.type === 'k') { [...R, ...D].forEach(([a, b]) => add(x + a, y + b)); if (sq === 'e' + base) { const k = this.c.getCastlingRights(p.color); if (k.k && this.get('h' + base)?.type === 'r') o.push('g' + base); if (k.q && this.get('a' + base)?.type === 'r') o.push('c' + base); } }
+    return o;
+  }
+  programma(da, a, tirato) {
+    if (this.coda.length >= 12) return; this.coda.push({ da, a }); this.nuova = a; this.virtuale(true, tirato); this.paint(); this.nuova = null; sound('programma'); this.o.onCoda?.(this.coda.length);
+  }
+  /** Sposta i pezzi secondo le mosse programmate, senza toccare la partita vera. */
+  virtuale(anim, tirato) {
+    if (!this.coda.length && !this.V) return; const M = new Map(), via = new Set(), P = new Map(); this.V = null;
+    for (const p of this.pcs) { M.set(p.sq, p); P.set(p, { vq: null, k: p.k }); }
+    for (const { da, a } of this.coda) {
+      const p = M.get(da); if (!p || p.k[0] !== this.color) break; const s = P.get(p), t = M.get(a); if (t && t !== p) via.add(t); M.delete(da); M.set(a, p); s.vq = a;
+      if (s.k[1] === 'P' && (a[1] === '8' || a[1] === '1')) s.k = s.k[0] + 'Q';
+      if (s.k[1] === 'K' && da[0] === 'e' && (a[0] === 'g' || a[0] === 'c')) { const h0 = (a[0] === 'g' ? 'h' : 'a') + a[1], r = M.get(h0), h1 = (a[0] === 'g' ? 'f' : 'd') + a[1]; if (r?.k === this.color + 'R') { M.delete(h0); M.set(h1, r); P.get(r).vq = h1; } }
+    }
+    if (this.coda.length) { this.V = new Map(); for (const [q, p] of M) { const k = P.get(p).k; this.V.set(q, { color: k[0], type: k[1].toLowerCase() }); } }
+    for (const [p, s] of P) {
+      const c = p.el.classList, q0 = p.vq || p.sq; p.vq = s.vq; p.via = via.has(p); c.toggle('via', p.via); c.toggle('prg', !!s.vq); const era = [...c].find(x => /^[wb][PNBRQK]$/.test(x)); if (era !== s.k) c.replace(era, s.k);
+      if ((s.vq || p.sq) !== q0) { if (anim) { this.el.style.setProperty('--an', (tirato ? 0 : set().anim) + 'ms'); c.add('mv'); setTimeout(() => c.remove('mv'), set().anim + 30); } if (!p.giu) this.place(p); }
+    }
+  }
+  /** Toglie le mosse programmate: i pezzi tornano al loro posto. ko: la prossima non si può più giocare. */
+  annulla(ko, zitta) {
+    if (!this.coda.length) return false; const m = this.coda[0]; this.coda = []; this.virtuale(true); this.sel = null; this.paint();
+    if (ko && !matchMedia('(prefers-reduced-motion:reduce)').matches) { this.L('hl').insertAdjacentHTML('beforeend', this.sqDiv(m.da, 'prem no') + this.sqDiv(m.a, 'prem no')); setTimeout(() => $$('.no', this.L('hl')).forEach(x => x.remove()), 700); }
+    if (!zitta) sound('sprogramma'); this.o.onCoda?.(0, ko); return true;
+  }
+  /** Prossima mossa programmata, se adesso è legale: ritorna l'uci. Se non lo è, si annullano tutte. */
+  takePre() {
+    if (!this.coda.length || !this.myTurn()) return null; const { da, a } = this.coda[0], m = this.c.moves({ square: da, verbose: true }).find(m => m.to === a && (!m.promotion || m.promotion === 'q')); if (!m) { this.annulla(true); return null; }
+    this.coda.shift(); return uciOf(m);
+  }
   choose(sq, col) {
     return new Promise(ok => {
       const [x, y] = this.xy(sq), up = y > 3; const el = h(`<div class="promo"><div style="left:${x * 12.5}%;${up ? 'bottom:0' : 'top:0'}">${(up ? ['b', 'r', 'n', 'q'] : ['q', 'n', 'r', 'b']).map(t => `<button data-t="${t}" aria-label="${t}" class="pc ${col + t.toUpperCase()}"></button>`).join('')}</div></div>`);

@@ -1,3 +1,3 @@
 // Versione dell'app e novità mostrate dopo l'aggiornamento.
-export const V = '1.9.1';
-export const NOVITA = ["La home ha un aspetto più morbido: fondo curvo e avversari in evidenza", "Quando sbagli, il Maestro Fulvio ti spiega perché, e con \"Fammi vedere\" rigioca la punizione sulla scacchiera"];
+export const V = '1.10';
+export const NOVITA = ["Mosse programmate: mentre l'altro pensa puoi preparare le tue prossime mosse, anche più di una. Partono da sole; per annullarle tocca una casa vuota", "La home ha un aspetto più morbido"];

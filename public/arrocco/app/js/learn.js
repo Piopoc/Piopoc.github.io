@@ -71,7 +71,7 @@ export function lessonView(root, id) {
   const btn = (ok, extra = '') => lb.innerHTML = `${i ? `<button class="btn" data-t="prev" aria-label="Passo precedente">${ic('indietro')}</button>` : ''}${extra}<button class="btn big ${ok ? 'pri' : ''}" data-t="next">${ok ? (i === les.steps.length - 1 ? 'Completa' : 'Continua') : 'Salta'}</button>`;
   const solved = t => { fb('ok', t || 'Esatto.'); btn(true); };
   function step() {
-    const s = les.steps[i], my = tk = {}; dr?.stop(); dr = null; if (sv) sv.tk = null; sv = null; bd.o.dests = null; bd.o.onTap = null; bd.color = null; bd.pre = null; bd.badge = null; bd.arrows([]); bd.mark([]); $('.bw', root).hidden = false; $$('.star', bd.el).forEach(x => x.remove());
+    const s = les.steps[i], my = tk = {}; dr?.stop(); dr = null; if (sv) sv.tk = null; sv = null; bd.o.dests = null; bd.o.onTap = null; bd.color = null; bd.badge = null; bd.arrows([]); bd.mark([]); $('.bw', root).hidden = false; $$('.star', bd.el).forEach(x => x.remove());
     $('#ds', root).innerHTML = les.steps.map((_, k) => `<i class="${k < i ? 'd' : k === i ? 'c' : ''}"></i>`).join(''); const S0 = S.lessons[id] ||= { step: 0 }; if (i > S0.step) { S0.step = i; save('base'); }
     ({
       t() { text(s.x); bd.setFlip(false); bd.set(s.fen, { anim: false }); bd.arrows(s.a.map(a => [a, 'g'])); bd.mark(s.h.map(q => [q, 'h'])); btn(true); },

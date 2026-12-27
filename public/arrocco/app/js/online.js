@@ -3,7 +3,7 @@ import { START, $, h, esc, load, tryMove, san, pick, other, sleep, fmtClock, fen
 import { S, set, setting, save, mark, addGame } from './state.js';
 import { Board, moveSound } from './board.js';
 import { volto } from './volti.js';
-import { ic, dialog, seg, onSeg, captured, pbar, myAv, strip, keepSeen, toast } from './ui.js';
+import { ic, dialog, seg, onSeg, captured, pbar, myAv, strip, keepSeen, toast, avvisaCoda } from './ui.js';
 import { Filo, disponibile, nuovo, mostra, leggi } from './net.js';
 import { TC } from './play.js';
 import { sound } from './sound.js';
@@ -111,7 +111,7 @@ export function stanzaView(root) {
     nuova() { if (dlg) { $('.dlg')?.end?.(undefined); dlg = null; } costruisci(); },
     accorcia() { view = R().moves.length; },
     disegna(anim = true) {
-      const r = R(), c = load(r.start); let m; r.moves.slice(0, view = Math.min(view, r.moves.length)).forEach(s => m = c.move(s)); const viva = view === r.moves.length; bd.color = viva && !r.res ? io() : null; bd.set(c.fen(), { anim, last: m && [m.from, m.to] });
+      const r = R(), c = load(r.start); let m; r.moves.slice(0, view = Math.min(view, r.moves.length)).forEach(s => m = c.move(s)); const viva = view === r.moves.length; bd.color = viva && !r.res ? io() : null; if (!viva || r.res) bd.annulla(false, true); bd.set(c.fen(), { anim, last: m && [m.from, m.to] });
       $('#strip', root).innerHTML = strip(r.moves, view); keepSeen($('#strip', root)); $('#opp .cap', root).innerHTML = captured(c, lui()); $('#mee .cap', root).innerHTML = captured(c, io()); V.orologi();
     },
     orologi() { const r = R(), t = r.moves.length % 2 ? 'b' : 'w'; for (const [q, col] of [['#opp', lui()], ['#mee', io()]]) { const e = $(q + ' .clk', root); if (!e) return; e.hidden = !r.clk; const ms = resta(col); if (r.clk) { e.textContent = fmtClock(ms); e.classList.toggle('low', ms < 20000); } e.classList.toggle('run', !r.res && t === col); $(q, root).classList.toggle('turn', !r.res && t === col); } },
@@ -131,7 +131,7 @@ export function stanzaView(root) {
       tick = setInterval(() => V.rete(), 1000); return V.rete();
     }
     view = r.moves.length; avviso = 0; root.innerHTML = `<div class="stage game"><div class="col">${pbar(amico(r.opp.name, r.opp.av), r.opp.name, '<i id="rs" class="rete"></i>', 'opp')}<div class="bw ${r.variant === 'cieca' ? 'blind' : ''}"></div>${pbar(myAv(), r.name === 'Amico' ? 'Tu' : r.name, '', 'mee')}</div><div class="side"><div class="strip" id="strip"></div><div class="say" id="say" aria-live="polite"></div><div class="tools"><button data-t="menu">${ic('altro')}<span>Opzioni</span></button><button data-t="frasi">${ic('idea')}<span>Saluta</span></button><button data-t="patta">${ic('patta')}<span>Patta</span></button><button data-t="prev">${ic('indietro')}<span>Indietro</span></button><button data-t="next">${ic('avanti')}<span>Avanti</span></button></div></div></div>`;
-    bd = new Board($('.bw', root), { flip: io() === 'b', color: io(), premove: true, onMove: u => gioca(u) }); V.disegna(false); V.rete(); say(r.res ? 'Partita finita.' : r.moves.length ? 'Riprendiamo da dove eravamo.' : `Giochi col ${io() === 'w' ? 'Bianco: tocca a te.' : 'Nero: comincia il tuo amico.'}`, r.res ? bottoni() : '');
+    bd = new Board($('.bw', root), { flip: io() === 'b', color: io(), premove: true, onCoda: avvisaCoda, onMove: u => gioca(u) }); V.disegna(false); V.rete(); say(r.res ? 'Partita finita.' : r.moves.length ? 'Riprendiamo da dove eravamo.' : `Giochi col ${io() === 'w' ? 'Bianco: tocca a te.' : 'Nero: comincia il tuo amico.'}`, r.res ? bottoni() : '');
     tick = setInterval(() => { const r = R(); if (!r?.clk || r.res) return; V.orologi(); if (r.moves.length < 2) return; const t = r.moves.length % 2 ? 'b' : 'w', ms = resta(t); if (t === io() && ms <= 0) termina({ win: lui(), why: 'tempo' }); else if (t === lui() && ms < -10000) termina({ win: io(), why: 'tempo' }); }, 100);
   }
   async function gioca(u) {

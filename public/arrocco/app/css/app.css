@@ -165,3 +165,5 @@ button.sava{position:relative;padding:0;border-radius:20px}.sava i{position:abso
 .dot.pr::after{background:var(--pr);opacity:.62}.ring.pr::after{border-color:var(--pr);opacity:.75}
 .num2 i{position:absolute;left:4%;top:4%;min-width:38%;height:38%;border-radius:99px;display:grid;place-items:center;background:var(--pr);color:#fff;font:800 clamp(10px,2.9cqw,17px)/1 Figtree,sans-serif;box-shadow:0 0 0 1.5px #fff}.board{container-type:inline-size}
 .pcs .pc.nomv,.pcs .pc.drag{transition:none}
+/* Frecce e case segnate col tasto destro */
+.mia{fill:#ffa126;opacity:.84}.mia .as{fill:none;stroke:#ffa126;stroke-width:21;stroke-linejoin:miter}.mia.tr{opacity:.55}.segno{background:#ff8a1fa6}

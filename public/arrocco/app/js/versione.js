@@ -1,3 +1,3 @@
 // Versione dell'app e novità mostrate dopo l'aggiornamento.
-export const V = '1.10';
-export const NOVITA = ["Mosse programmate: mentre l'altro pensa puoi preparare le tue prossime mosse, anche più di una. Partono da sole; per annullarle tocca una casa vuota", "La home ha un aspetto più morbido"];
+export const V = '1.11';
+export const NOVITA = ["Dal PC, trascina col tasto destro per disegnare frecce sulla scacchiera, e fai clic destro per segnare una casa. Un clic normale le cancella", "Mosse programmate: mentre l'altro pensa prepara le tue prossime mosse, anche più di una"];

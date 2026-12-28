@@ -26,11 +26,11 @@ const F = 'abcdefgh';
 export class Board {
   /** o: {fen, flip, color:'w'|'b'|'both'|null, onMove(uci, move), free:bool} */
   constructor(host, o = {}) {
-    this.o = o; this.flip = !!o.flip; this.color = o.color ?? null; this.pcs = []; this.arr = []; this.marks = []; this.coda = []; this.V = null;
+    this.o = o; this.flip = !!o.flip; this.color = o.color ?? null; this.pcs = []; this.arr = []; this.marks = []; this.coda = []; this.V = null; this.mie = []; this.segni = [];
     this.el = h(`<div class="board" role="application" aria-label="Scacchiera"><div class="hl"></div><div class="crd" aria-hidden="true"></div><div class="onde"></div><div class="pcs"></div><svg class="arr" viewBox="0 0 800 800" aria-hidden="true"></svg><div class="dots"></div></div>`);
     host.append(this.el); this.L = k => $('.' + k, this.el);
     this.el.addEventListener('pointerdown', e => this.down(e)); this.el.addEventListener('pointermove', e => this.move(e));
-    this.el.addEventListener('pointerup', e => this.up(e)); this.el.addEventListener('pointercancel', () => this.drop());
+    this.el.addEventListener('pointerup', e => this.up(e)); this.el.addEventListener('pointercancel', () => { this.drop(); this.traccia = null; this.drawArrows(); });
     this.el.addEventListener('contextmenu', e => e.preventDefault());
     this.set(o.fen || '8/8/8/8/8/8/8/8 w - - 0 1', { anim: false }); this.drawCoords();
   }
@@ -41,7 +41,7 @@ export class Board {
   }
   place(p) { const [x, y] = this.xy(p.vq || p.sq); p.el.style.transform = `translate(${x * 100}%,${y * 100}%)${p.giu ? ' rotate(78deg)' : ''}`; }
   set(fen, { anim = true, last = null, quiet = false } = {}) {
-    const sel0 = this.o.premove && this.sel, p0 = sel0 && this.get(sel0); this.fen = fen; this.c = load(fen); this.last = last; this.sel = null;
+    if ((this.fen || '').split(' ')[0] !== fen.split(' ')[0]) this.pulisci(); const sel0 = this.o.premove && this.sel, p0 = sel0 && this.get(sel0); this.fen = fen; this.c = load(fen); this.last = last; this.sel = null;
     const want = []; for (const row of this.c.board()) for (const p of row) if (p) want.push({ sq: p.square, k: p.color + p.type.toUpperCase() });
     const old = this.pcs, keep = [], rest = [];
     for (const w of want) { const i = old.findIndex(p => p.sq === w.sq && p.k === w.k); if (i >= 0) keep.push(old.splice(i, 1)[0]); else rest.push(w); }
@@ -82,6 +82,7 @@ export class Board {
   paint() {
     let s = ''; if (this.last && set().last) s += this.last.map(q => this.sqDiv(q, 'last')).join('');
     if (this.coda.length) { const a = new Set(this.coda.map(m => m.a).filter(q => this.V?.get(q)?.color === this.color)); s += [...new Set(this.coda.flatMap(m => [m.da, m.a]))].filter(q => !a.has(q)).map(q => this.sqDiv(q, 'prem da')).join('') + [...a].map(q => this.sqDiv(q, 'prem' + (q === this.nuova ? ' nu' : ''))).join(''); }
+    for (const q of this.segni) s += this.sqDiv(q, 'segno');
     for (const [q, c] of this.marks) s += this.sqDiv(q, 'mark ' + (c || ''));
     if (this.sel) s += this.sqDiv(this.sel, this.attesa() ? 'prem sl' : 'sel');
     const k = this.c.findPiece({ type: 'k', color: this.c.turn() })[0]; if (k && this.c.isCheck()) s += this.sqDiv(k, 'chk');
@@ -100,7 +101,18 @@ export class Board {
   torre(k, t) { const a = this.c.get(k), b = this.c.get(t); return !this.o.dests && this.myTurn() && a?.type === 'k' && b?.type === 'r' && a.color === b.color && this.c.moves({ square: k, verbose: true }).some(m => m.san.startsWith('O') && m.to[0] === (t[0] > k[0] ? 'g' : 'c')); }
   mine(sq) { const p = this.get(sq); return p && (this.color === 'both' ? p.color === this.c.turn() : p.color === this.color); }
   myTurn() { return this.color === 'both' || this.color === this.c.turn(); }
+  /** Tasto destro: trascinando si disegna una freccia, con un clic si segna una casa. Rifarlo toglie il segno, un clic normale toglie tutto. */
+  destro(e) {
+    const q = this.at(e); if (!q || this.promo) return; e.preventDefault(); this.drop(); this.traccia = [q, q]; try { this.el.setPointerCapture(e.pointerId); } catch { }
+  }
+  fineDestro() {
+    const [a, b] = this.traccia, inverti = (L, x) => L.includes(x) ? L.filter(y => y !== x) : [...L, x]; this.traccia = null;
+    if (b && a !== b) this.mie = inverti(this.mie, a + b); else if (b && !this.annulla()) this.segni = inverti(this.segni, a);
+    this.paint(); this.drawArrows();
+  }
+  pulisci() { if (!this.mie.length && !this.segni.length && !this.traccia) return; this.mie = []; this.segni = []; this.traccia = null; this.paint(); this.drawArrows(); }
   down(e) {
+    if (e.button === 2) return this.destro(e); if (e.button === 0) this.pulisci();
     if (e.button > 0 || this.promo) return; const sq = this.at(e); if (!sq) return;
     this.o.onTap?.(sq); if (!this.color) return;
     if (this.sel && this.torre(this.sel, sq)) { const f = this.sel; this.sel = null; this.paint(); return this.attempt(f, sq); }
@@ -110,6 +122,7 @@ export class Board {
     const p = this.pcs.find(x => (x.vq || x.sq) === sq && !x.via); if (!p) return; this.drag = { p, sq, x: e.clientX, y: e.clientY, on: false }; try { this.el.setPointerCapture(e.pointerId); } catch { }
   }
   move(e) {
+    if (this.traccia) { const q = this.at(e); if (q !== this.traccia[1]) { this.traccia[1] = q; this.drawArrows(); } return; }
     const d = this.drag; if (!d) return; if (!d.on && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
     d.on = true; const r = this.el.getBoundingClientRect(), z = r.width / 8; d.p.el.classList.add('drag');
     const lift = e.pointerType === 'touch' ? z * .55 : 0;
@@ -119,6 +132,7 @@ export class Board {
   }
   drop() { const d = this.drag; this.drag = null; if (d) { d.p.el.classList.remove('drag'); this.place(d.p); } $('.over', this.L('hl'))?.remove(); return d; }
   up(e) {
+    if (this.traccia) return e.button === 2 ? this.fineDestro() : undefined;
     const d = this.drop(); if (!d) return; const sq = this.at(e);
     if (d.on) { this.sel = null; this.paint(); if (sq && sq !== d.sq) this.attempt(d.sq, sq, true); }
     else if (this.was) { this.sel = null; this.paint(); }
@@ -189,6 +203,16 @@ export class Board {
       const P = q => { const [x, y] = this.xy(q); return [x * 100 + 50, y * 100 + 50]; }, [x1, y1] = P(u.slice(0, 2)), [x2, y2] = P(u.slice(2, 4));
       const d = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / d, uy = (y2 - y1) / d, ex = x2 - ux * 12, ey = y2 - uy * 12, bx = ex - ux * 42, by = ey - uy * 42, t = d < 150 ? 6 : 28, sx = x1 + ux * t, sy = y1 + uy * t;
       return `<g class="ar ${c}"><line x1="${sx}" y1="${sy}" x2="${bx + ux * 4}" y2="${by + uy * 4}"/><path d="M${ex} ${ey}L${bx - uy * 28} ${by + ux * 28}L${bx + uy * 28} ${by - ux * 28}Z"/></g>`;
+    }).join('') + this.disegnate();
+  }
+  /** Frecce di chi gioca: dritte, a L per il salto del cavallo. */
+  disegnate() {
+    const t = this.traccia, L = this.mie.map(u => [u, '']); if (t?.[1] && t[0] !== t[1]) L.push([t[0] + t[1], ' tr']);
+    return L.map(([u, k]) => {
+      const P = q => { const [x, y] = this.xy(q); return [x * 100 + 50, y * 100 + 50]; }, [x1, y1] = P(u.slice(0, 2)), [x2, y2] = P(u.slice(2, 4)), dx = Math.abs(x2 - x1), dy = Math.abs(y2 - y1);
+      const g = dx * dy === 20000 ? (dx > dy ? [x2, y1] : [x1, y2]) : null, [ax, ay] = g || [x2, y2], [bx, by] = g || [x1, y1];
+      const n = (x, y) => { const d = Math.hypot(x, y); return [x / d, y / d]; }, [ux, uy] = n(ax - x1, ay - y1), [vx, vy] = n(x2 - bx, y2 - by), cx = x2 - vx * 36, cy = y2 - vy * 36;
+      return `<g class="mia${k}"><path class="as" d="M${x1 + ux * 36} ${y1 + uy * 36}${g ? `L${g[0]} ${g[1]}` : ''}L${cx + vx} ${cy + vy}"/><path d="M${x2} ${y2}L${cx - vy * 26} ${cy + vx * 26}L${cx + vy * 26} ${cy - vx * 26}Z"/></g>`;
     }).join('');
   }
   mark(m = []) { this.marks = m.map(x => typeof x === 'string' ? [x, ''] : x); this.paint(); }
